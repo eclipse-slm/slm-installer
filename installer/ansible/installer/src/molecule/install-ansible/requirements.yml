@@ -4,3 +4,6 @@ roles:
     scm: git
     version: main
     name: fabos.molecule_kubevirt
+
+  - name: ipa-big.molecule_openstack
+    version: 1.0.11
