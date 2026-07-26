@@ -46,6 +46,7 @@ ansible:
         - --diff
         - --force-handlers
         - -e INSTALLER_API_COMMAND="install"
+        - -e BUILD_INSTALLER_API_IMAGE="true"
       ansible_navigator:
         - --mode stdout
         - --pull-policy missing
