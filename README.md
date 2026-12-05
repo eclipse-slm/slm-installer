@@ -90,3 +90,7 @@ The installer, the config-exporter and the tests were part of [eclipse-slm/slm](
 (`stack/installer`, `stack/src/installer`, `stack/src/config-exporter`, `stack/config-exporter`, `tests`) until they
 moved into this repository, with their history. The images were `ghcr.io/eclipse-slm/slm/{installer-api, installer-ui,
 config-exporter}`; the old packages stay as they are.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).
