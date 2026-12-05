@@ -194,7 +194,7 @@ This runs the uninstaller playbook (see `POST /api/uninstall`) with the fixed `S
 ### Backend
 
 ```powershell
-Set-Location stack/src/installer/backend
+Set-Location installer/backend
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -229,6 +229,6 @@ The deployment of `ansible-service` (container, Consul/Keycloak/Vault/RabbitMQ s
 [eclipse-slm/slm-ansible-service](https://github.com/eclipse-slm/slm-ansible-service), and its own version (variable
 `ANSIBLE_SERVICE_VERSION` of the collection, image `ghcr.io/eclipse-slm/slm-ansible-service/ansible-service`). The
 version of the profiler and capability execution environment images is `ANSIBLE_EE_VERSION` (follows `SLM_VERSION`, replaces
-`${slm.version}` in inline init entries) in `stack/build/.env`. The default job image
+`${slm.version}` in inline init entries) in `build/.env`. The default job image
 `ghcr.io/eclipse-slm/slm-ansible-service/ee-base` has its own version (`ee/base/VERSION` in that repository), independent
 of `ANSIBLE_EE_VERSION`.

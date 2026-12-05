@@ -1,0 +1,19 @@
+services:
+
+  installer-api:
+    image: ${DOCKER_IMAGE_REGISTRY}/installer-api:${SLM_VERSION}
+    build:
+      context: ../installer
+      dockerfile: backend/Dockerfile
+      args:
+        SLM_VERSION: ${SLM_VERSION}
+
+  installer-ui:
+    image: ${DOCKER_IMAGE_REGISTRY}/installer-ui:${SLM_VERSION}
+    build:
+      context: ../installer
+      dockerfile: frontend/Dockerfile
+
+  config-exporter:
+    image: ${DOCKER_IMAGE_REGISTRY}/config-exporter:${SLM_VERSION}
+    build: ../config-exporter

@@ -1,0 +1,136 @@
+name: Deploy to staging and test
+
+# Reusable workflow: installs an SLM version on a staging VM with the installer of this repository and runs the system
+# tests of this repository against it. The core (eclipse-slm/slm) calls it after it has built its images, so the result
+# is a job of the core's pull request / branch run:
+#
+#   staging:
+#     uses: eclipse-slm/slm-installer/.github/workflows/staging.yml@main
+#     with:
+#       slm-version: 1.5.0-SNAPSHOT
+#       vm-ip: 10.17.165.36
+#       vm-hostname: develop.staging.slm.local
+#     secrets:
+#       ssh-key: ${{ secrets.RUNNER_PRIVATE_KEY }}
+#
+# It runs on the self-hosted runner of the calling repository, which reaches the staging VMs.
+on:
+  workflow_call:
+    inputs:
+      slm-version:
+        description: SLM version to install (tag of the images of the core and of the installer)
+        required: true
+        type: string
+      vm-ip:
+        description: IP address of the staging VM
+        required: true
+        type: string
+      vm-hostname:
+        description: Host name the SLM is installed under
+        required: true
+        type: string
+      installer-ref:
+        description: Branch or tag of this repository the system tests are taken from
+        required: false
+        type: string
+        default: main
+    secrets:
+      ssh-key:
+        description: Private SSH key of the user operation on the staging VM
+        required: true
+
+jobs:
+  deploy-staging-environment:
+    runs-on: self-hosted
+    env:
+      SLM_VERSION: ${{ inputs.slm-version }}
+      STAGING_VM_IP: ${{ inputs.vm-ip }}
+      STAGING_VM_HOSTNAME: ${{ inputs.vm-hostname }}
+    steps:
+      - name: Deploy stack on staging VM
+        uses: appleboy/ssh-action@v1
+        with:
+          # drone-ssh < 1.8.3 (default of ssh-action v1) reads stdout with a bufio.Scanner and silently stops at the
+          # first line > 64 KiB (verbose Ansible results); the remote command then blocks writing its output.
+          version: 1.8.6
+          host: ${{ env.STAGING_VM_IP }}
+          username: operation
+          key: ${{ secrets.ssh-key }}
+          command_timeout: 45m
+          envs: SLM_VERSION,STAGING_VM_HOSTNAME,STAGING_VM_IP
+          script: |
+            rm -r ~/staging/tmp || true && mkdir -p ~/staging/tmp && cd ~/staging/tmp
+            git clone -b ${{ inputs.installer-ref }} https://github.com/${{ github.repository_owner }}/slm-installer.git
+            INSTALL_DIRECTORY=/opt/eclipse-slm
+            INSTALLER_IMAGE=ghcr.io/eclipse-slm/slm-installer/installer-api:$SLM_VERSION
+
+            echo ${{ secrets.GITHUB_TOKEN }} | docker login -u${{ github.actor }} --password-stdin ghcr.io
+
+            docker pull $INSTALLER_IMAGE
+            docker run \
+              --rm \
+              --pull=always \
+              --env SLM_VERSION=$SLM_VERSION \
+              --env SLM_HOSTNAME=$STAGING_VM_HOSTNAME \
+              --env SLM_IP=$STAGING_VM_IP \
+              --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
+              --volume /var/run/docker.sock:/var/run/docker.sock \
+              --volume $INSTALL_DIRECTORY:/install \
+              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
+              $INSTALLER_IMAGE \
+              uninstall
+            docker system prune -f
+
+            # The uninstall playbook does not touch INSTALL_DIRECTORY. Remove leftovers of earlier runs
+            # (e.g. empty directories Docker created for missing bind mount sources), they are owned by root.
+            docker run --rm --volume $INSTALL_DIRECTORY:/install alpine find /install -mindepth 1 -delete
+
+            docker stop eclipse-slm-installer || true
+            docker run \
+              --rm \
+              --name eclipse-slm-installer \
+              --pull=always \
+              --env SLM_VERSION=$SLM_VERSION \
+              --env SLM_HOSTNAME=$STAGING_VM_HOSTNAME \
+              --env SLM_IP=$STAGING_VM_IP \
+              --env INSTALL_DIRECTORY=$INSTALL_DIRECTORY \
+              --volume /var/run/docker.sock:/var/run/docker.sock \
+              --volume $INSTALL_DIRECTORY:/install \
+              --volume $INSTALL_DIRECTORY:$INSTALL_DIRECTORY \
+              --add-host $STAGING_VM_HOSTNAME:host-gateway \
+              $INSTALLER_IMAGE \
+              install
+
+      - name: Test stack running on staging VM
+        uses: appleboy/ssh-action@v1
+        with:
+          # see above
+          version: 1.8.6
+          host: ${{ env.STAGING_VM_IP }}
+          username: operation
+          key: ${{ secrets.ssh-key }}
+          script: |
+            cd ~/staging/tmp/slm-installer/tests/backend
+            mvn test -Dtest=DockerStackTests
+
+  test-staging-components:
+    needs: [deploy-staging-environment]
+    runs-on: self-hosted
+    container:
+      image: maven:3.9-eclipse-temurin-21-noble
+      volumes:
+        - /tmp/.m2:/root/.m2
+      options: "--add-host=${{ inputs.vm-hostname }}:${{ inputs.vm-ip }}"
+    env:
+      TARGET_HOST: ${{ inputs.vm-ip }}
+    steps:
+      # The called workflow checks out its caller by default; the tests are in this repository
+      - uses: actions/checkout@v6
+        with:
+          repository: ${{ github.repository_owner }}/slm-installer
+          ref: ${{ inputs.installer-ref }}
+      # One job instead of seven: per-job overhead on the self-hosted runner exceeded the test time.
+      - name: Run external and internal component tests with Maven
+        run: |
+          cd tests/backend
+          mvn test -Dtest='ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests'

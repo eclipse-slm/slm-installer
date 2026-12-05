@@ -1,6 +1,6 @@
 services:
   config-exporter:
-    image: ghcr.io/eclipse-slm/slm/config-exporter:${SLM_VERSION}
+    image: ghcr.io/eclipse-slm/slm-installer/config-exporter:${SLM_VERSION}
     restart: "no"
     environment:
       - CONFIGURE_CORE_PROJECT=true
@@ -14,5 +14,5 @@ services:
     extra_hosts:
       - "${SLM_HOSTNAME}:${SLM_IP}"
     volumes:
-      - "${LOCAL_PROJECT_PATH:-../../}:/project"
+      - "${LOCAL_PROJECT_PATH:?Set LOCAL_PROJECT_PATH to your checkout of eclipse-slm/slm}:/project"
       - "${LOCAL_JAVA_CA_TRUSTSTORE:-/etc/ssl/certs/java/cacerts}:/certs/java/cacerts"

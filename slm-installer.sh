@@ -20,7 +20,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 INSTALLER_MODE="${MODE_ARG:-${INSTALLER_MODE:-}}"
-INSTALLER_DOWNLOAD_REF="${INSTALLER_DOWNLOAD_REF:-develop}"
+INSTALLER_DOWNLOAD_REF="${INSTALLER_DOWNLOAD_REF:-main}"
 INSTALLER_COMPOSE_PROJECT_NAME="eclipse-slm-installer"
 SLM_VERSION="1.5.0-SNAPSHOT"
 SLM_HOSTNAME="${SLM_HOSTNAME:-}"
@@ -156,7 +156,7 @@ if [[ "${INSTALLER_MODE}" == "ui" ]]; then
   TMP_DIR="$(mktemp -d)"
   COMPOSE_FILE="${TMP_DIR}/docker-compose.yml"
   ENV_FILE="${TMP_DIR}/.env"
-  COMPOSE_URL="https://raw.githubusercontent.com/eclipse-slm/slm/${INSTALLER_DOWNLOAD_REF}/stack/installer/docker-compose.yml"
+  COMPOSE_URL="https://raw.githubusercontent.com/eclipse-slm/slm-installer/${INSTALLER_DOWNLOAD_REF}/docker-compose.yml"
 
   cleanup_tmp_dir() {
     rm -rf "${TMP_DIR}"
@@ -262,7 +262,7 @@ if [[ "${INSTALLER_MODE}" == "install" ]]; then
     --volume "${INSTALL_DIRECTORY}:/install" \
     --volume "${INSTALL_DIRECTORY}:${INSTALL_DIRECTORY}" \
     --add-host "${SLM_HOSTNAME}:host-gateway" \
-    ghcr.io/eclipse-slm/slm/installer-api:${SLM_VERSION} \
+    ghcr.io/eclipse-slm/slm-installer/installer-api:${SLM_VERSION} \
     install
 else
   # The uninstall playbook needs only INSTALL_DIRECTORY. SLM_HOSTNAME and SLM_IP are still passed for installer
@@ -283,7 +283,7 @@ else
     --volume /var/run/docker.sock:/var/run/docker.sock \
     --volume "${INSTALL_DIRECTORY}:/install" \
     --volume "${INSTALL_DIRECTORY}:${INSTALL_DIRECTORY}" \
-    ghcr.io/eclipse-slm/slm/installer-api:${SLM_VERSION} \
+    ghcr.io/eclipse-slm/slm-installer/installer-api:${SLM_VERSION} \
     uninstall
 
   # Remove installer-generated files after successful uninstall

@@ -1,6 +1,6 @@
 services:
   config-exporter:
-    image: ghcr.io/eclipse-slm/slm/config-exporter:${SLM_VERSION}
+    image: ghcr.io/eclipse-slm/slm-installer/config-exporter:${SLM_VERSION}
     restart: "no"
     build: .
     environment:

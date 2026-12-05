@@ -1,6 +1,6 @@
 services:
   installer-api:
-    image: ghcr.io/eclipse-slm/slm/installer-api:${SLM_VERSION}
+    image: ghcr.io/eclipse-slm/slm-installer/installer-api:${SLM_VERSION}
     pull_policy: always
     restart: unless-stopped
     environment:
@@ -20,7 +20,7 @@ services:
       - "${INSTALL_DIRECTORY:-/opt/eclipse-slm}:${INSTALL_DIRECTORY:-/opt/eclipse-slm}"
 
   installer-ui:
-    image: ghcr.io/eclipse-slm/slm/installer-ui:${SLM_VERSION}
+    image: ghcr.io/eclipse-slm/slm-installer/installer-ui:${SLM_VERSION}
     pull_policy: always
     restart: unless-stopped
     depends_on:

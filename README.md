@@ -1,9 +1,14 @@
-# Installer
+# SLM installer
+
+Installs, updates and removes an [Eclipse SLM](https://github.com/eclipse-slm/slm) on a Docker host. The installer runs
+the [ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm) in a container, either from the
+command line or from a small web UI. This repository defines which SLM version is installed: the version of the
+installer images is the SLM version.
 
 ## Download and run the script
 
 ```bash
-curl -fsSL -o slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm/develop/stack/installer/slm-installer.sh
+curl -fsSL -o slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm-installer/main/slm-installer.sh
 chmod +x slm-installer.sh
 ./slm-installer.sh
 ```
@@ -11,7 +16,7 @@ chmod +x slm-installer.sh
 Alternative with `wget`:
 
 ```bash
-wget -O slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm/develop/stack/installer/slm-installer.sh
+wget -O slm-installer.sh https://raw.githubusercontent.com/eclipse-slm/slm-installer/main/slm-installer.sh
 chmod +x slm-installer.sh
 ./slm-installer.sh
 ```
@@ -43,3 +48,45 @@ When running in `ui` mode, the backend is exposed through the frontend host unde
 The installer UI includes a `Stop Installer` action in the top-right app bar.
 It stops and removes the installer frontend and backend containers.
 
+## Repository layout
+
+| Directory | Content |
+|---|---|
+| `slm-installer.sh`, `docker-compose.yml` | The script users download and the compose file it starts in UI mode |
+| `installer/` | Installer backend (Python, runs the playbooks), frontend (Vue) and the playbooks that call the collection. See [installer/README.md](installer/README.md) |
+| `config-exporter/` | Image that reads the configuration of a running SLM and writes it into a local checkout of the core, for development. See the development environment documentation of the core |
+| `tests/backend/` | System tests against an installed SLM (Maven, JUnit, REST Assured) |
+| `tests/ui/` | Playwright tests of the UI |
+| `build/` | Compose file and version (`build/.env`) for building the images |
+| `.github/workflows/` | `build.yml` builds and pushes the images, `staging.yml` is the reusable workflow that installs a version on a staging VM and runs the system tests |
+
+## Images
+
+`ghcr.io/eclipse-slm/slm-installer/{installer-api, installer-ui, config-exporter}:<SLM version>`. The version is
+`SLM_VERSION` in `build/.env`; the default of the script (`slm-installer.sh`), `installer/.env`
+and `installer/backend/version.py` have to name the same version.
+
+Pull requests build the images and compile the system tests without pushing; a merge to `main` (or a push to a
+`release/*` branch) pushes the images.
+
+## Staging
+
+The core calls `staging.yml` after it has built its images (see the comment at the top of the workflow). It installs the
+given SLM version on the staging VM with the installer image of the same version and runs the system tests of this
+repository, taken from `installer-ref` (default `main`), against it.
+
+## System tests
+
+```bash
+cd tests
+mvn test -pl backend -Dtest=ConsulTests,KeycloakTests,VaultTests
+```
+
+The tests expect an installed SLM; `TARGET_HOST` names the host (see `tests/backend/.../TestConfig.java`).
+
+## History
+
+The installer, the config-exporter and the tests were part of [eclipse-slm/slm](https://github.com/eclipse-slm/slm)
+(`stack/installer`, `stack/src/installer`, `stack/src/config-exporter`, `stack/config-exporter`, `tests`) until they
+moved into this repository, with their history. The images were `ghcr.io/eclipse-slm/slm/{installer-api, installer-ui,
+config-exporter}`; the old packages stay as they are.
