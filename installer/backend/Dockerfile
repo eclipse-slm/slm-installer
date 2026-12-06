@@ -4,7 +4,7 @@
 ARG SILO_IMAGE=docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
 FROM ${SILO_IMAGE} AS silo
 
-FROM ghcr.io/eclipse-slm/ansible:2.17.2
+FROM ghcr.io/eclipse-slm/ansible:2.20.3
 
 ENV INSTALLER_WORKING_DIR=/ansible/installer/src \
 	INSTALLER_PLAYBOOK=install.yml \
