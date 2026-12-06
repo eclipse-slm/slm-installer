@@ -1,7 +1,7 @@
 <template>
   <v-dialog :model-value="modelValue" max-width="460" persistent @update:model-value="onModelUpdate">
     <v-card>
-      <v-card-title class="text-h6">{{ title }}</v-card-title>
+      <v-card-title class="text-title-large">{{ title }}</v-card-title>
       <v-card-text>
         <slot>
           {{ text }}
