@@ -29,7 +29,7 @@ jobs:
           - installer-ui
           - config-exporter
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Build the image
         working-directory: build
         run: docker compose build --no-cache ${{ matrix.image }}
@@ -55,7 +55,7 @@ jobs:
   system-tests-compile:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

@@ -125,7 +125,7 @@ jobs:
       TARGET_HOST: ${{ inputs.vm-ip }}
     steps:
       # The called workflow checks out its caller by default; the tests are in this repository
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/slm-installer
           ref: ${{ inputs.installer-ref }}
