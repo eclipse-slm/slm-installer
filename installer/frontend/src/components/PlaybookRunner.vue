@@ -32,7 +32,7 @@
         </v-row>
 
         <div class="d-flex align-center ga-3 mb-6 flex-wrap">
-          <span class="text-subtitle-2">Job status</span>
+          <span class="text-title-small">Job status</span>
           <v-chip :color="statusColor">{{ status }}</v-chip>
           <v-chip color="secondary" variant="outlined">{{ operationLabel }}</v-chip>
           <v-chip v-if="cancelRequested" color="warning" variant="outlined">Cancellation requested</v-chip>
@@ -78,7 +78,7 @@
       <div class="installer-panel__heading installer-panel__heading--logs d-flex align-center ga-3 flex-wrap">
         <v-icon>mdi-text-box-search-outline</v-icon>
         <div>
-          <div class="text-h6 font-weight-medium">Log</div>
+          <div class="text-title-large font-weight-medium">Log</div>
         </div>
       </div>
 
