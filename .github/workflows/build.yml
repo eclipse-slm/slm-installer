@@ -8,9 +8,13 @@ on:
   pull_request:
     branches:
       - main
+  # Rebuilds the images by hand, e.g. after a change of the Ansible collection or roles: the installer image installs
+  # them from their main branch at build time.
+  workflow_dispatch:
 
 # Pull requests build the images and the system tests (to check the build contexts); the images are pushed when the
-# change lands on main or on a release branch. The tag is SLM_VERSION of build/.env.
+# change lands on main or on a release branch, or when the workflow is started by hand on one of them. The tag is
+# SLM_VERSION of build/.env.
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -30,14 +34,14 @@ jobs:
         working-directory: build
         run: docker compose build --no-cache ${{ matrix.image }}
       - name: Login to GitHub Container Registry
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')))
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Push the image
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')))
         working-directory: build
         # ghcr.io sporadically answers "unknown blob" for layers that were just pushed, so the push is retried
         run: |
