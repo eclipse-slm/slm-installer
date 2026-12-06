@@ -75,6 +75,12 @@
                 </exclusion>
             </exclusions>
         </dependency>
+        <!-- Since rest-assured 7 the JSON path implementation is optional; the tests use GPath (find{}, count{}) !-->
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>json-path-gpath</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Serialization !-->
         <dependency>
             <groupId>tools.jackson.core</groupId>
