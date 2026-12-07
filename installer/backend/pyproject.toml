@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "slm-installer-backend"
 version = "0.1.0"
 description = "Shared API and CLI runner for the SLM installer"
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.11,<3.15"
 dependencies = [
     "fastapi==0.165.1",
     "uvicorn[standard]==0.55.0",
