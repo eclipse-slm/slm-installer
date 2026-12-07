@@ -6,7 +6,7 @@ import os
 import subprocess
 import threading
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Any, Dict, Optional
 
@@ -138,6 +138,11 @@ async def on_shutdown() -> None:
     await job_manager.shutdown()
 
 
+def _utc_timestamp() -> str:
+    # datetime.utcnow() is deprecated since Python 3.12; keep the "...Z" format of the events
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
+
+
 async def _append_queued_event(job_id: str, operation: str) -> None:
     action = "installation" if operation == "install" else "uninstallation"
     await job_manager.append_event(
@@ -145,7 +150,7 @@ async def _append_queued_event(job_id: str, operation: str) -> None:
         {
             "jobId": job_id,
             "type": "status",
-            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "timestamp": _utc_timestamp(),
             "level": "info",
             "message": f"Job queued for {action}",
             "raw": {"oldStatus": None, "newStatus": "queued", "exitCode": None, "operation": operation},
@@ -205,7 +210,7 @@ def _start_background_job(record: Any, runner: Any, options: Any, failure_messag
                 {
                     "jobId": record.job_id,
                     "type": "error",
-                    "timestamp": datetime.utcnow().isoformat() + "Z",
+                    "timestamp": _utc_timestamp(),
                     "level": "error",
                     "message": f"{failure_message}: {exc}",
                     "raw": {"exception": str(exc), "operation": record.operation},
