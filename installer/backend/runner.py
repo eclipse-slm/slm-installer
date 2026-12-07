@@ -121,7 +121,7 @@ class AnsibleRunnerIntegration(BasePlaybookRunner):
                 )
             )
 
-        def status_handler(status_data: Dict[str, Any], _runner_config: Any) -> None:
+        def status_handler(status_data: Dict[str, Any], runner_config: Any = None) -> None:
             status = status_data.get("status") if isinstance(status_data, dict) else str(status_data)
             emit(_event(options.job_id, "status", "info", f"ansible-runner status: {status}", raw={"status": status}))
 

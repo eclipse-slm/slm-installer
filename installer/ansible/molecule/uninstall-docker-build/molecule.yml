@@ -53,11 +53,11 @@ ansible:
         - --execution-environment-image ghcr.io/ansible/community-ansible-dev-tools:latest
 
   playbooks:
-    create: ../default/create-os.yml
-    converge: ../default-docker-build/converge.yml
-    destroy: ../default/destroy-os.yml
+    create: ../default/create.yml
+    converge: converge.yml
+    destroy: ../default/destroy.yml
     prepare: prepare.yml
-    verify: ../default-uninstall/verify.yml
+    verify: verify.yml
 
 scenario:
   name: uninstall-docker-build

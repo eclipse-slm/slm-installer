@@ -37,7 +37,9 @@
           line: "  port: {{ consul_port }}"
 
     - name: "Update consul service name in file '{{ _application_dev_yml_file }}'"
-      when: (_consul_service_name is defined) and (_consul_service_name | length > 0)
+      # consul_service_name is null for modules without a Consul service; since ansible-core 2.19 the
+      # null stays None instead of becoming an empty string, and None | length fails
+      when: _consul_service_name | default('', true) | length > 0
       ansible.builtin.lineinfile:
         path: "{{ _application_dev_yml_file }}"
         insertafter: 'consul:'
@@ -60,7 +62,7 @@
         firstmatch: true
         regexp: " hostname:"
         line: "  hostname: {{ LOCAL_HOSTNAME }}"
-      when: deployment_section.found
+      when: deployment_section.found > 0  # found is a count; conditionals must be booleans since ansible-core 2.19
 
     - name: "Set spring.config.import in file '{{ _application_dev_yml_file }}'"
       ansible.builtin.replace:
@@ -82,4 +84,4 @@
         path: "{{ _application_dev_yml_file }}"
         regexp: '^spring:[ \t]*$'
         replace: 'spring:\n  config:\n    import: "consul:"'
-      when: not spring_config_import.found
+      when: spring_config_import.found == 0

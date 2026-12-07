@@ -4,7 +4,7 @@
 ARG SILO_IMAGE=docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
 FROM ${SILO_IMAGE} AS silo
 
-FROM ghcr.io/eclipse-slm/ansible:2.17.2
+FROM ghcr.io/eclipse-slm/ansible:2.22.1
 
 ENV INSTALLER_WORKING_DIR=/ansible/installer/src \
 	INSTALLER_PLAYBOOK=install.yml \
@@ -20,7 +20,11 @@ RUN /usr/local/bin/mc --version
 WORKDIR /app/backend
 
 COPY backend /app/backend
-RUN pip install --no-cache-dir -e .
+# The base image (Ubuntu 26.04) ships typing_extensions 4.15 as a Debian package, which pip cannot
+# uninstall (no RECORD file); pydantic needs >= 4.16. Install the newer one next to it under
+# /usr/local, which comes first on sys.path, then the backend.
+RUN pip install --no-cache-dir --ignore-installed typing-extensions \
+ && pip install --no-cache-dir -e .
 
 WORKDIR /app
 COPY backend/entrypoint-api.sh /app/entrypoint-api.sh

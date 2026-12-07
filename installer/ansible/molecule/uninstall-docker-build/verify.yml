@@ -1,0 +1,56 @@
+---
+# Purpose: assert that the uninstall removed the SLM containers.
+# Molecule calls this playbook with `molecule verify`.
+- name: Verify
+  hosts: slm
+  gather_facts: false
+  become: true
+  vars:
+    container_name_installer: eclipse-slm-installer-installer-api-1
+    container_names:
+      - vault
+      - consul
+      - keycloak
+      - ansible-service
+      - traefik
+      - minio
+      - aas-gui
+      - aas-environment
+      - aas-registry
+      - submodel-registry
+      - prometheus
+      - service-management
+      - platform-management
+      - resource-management
+      - notification-service
+      - ui
+  tasks:
+    - name: Wait for installer container to stop running
+      community.docker.docker_container_info:
+        name: "{{ container_name_installer }}"
+      register: installer_container_info
+      until: not installer_container_info.exists or installer_container_info.container.State.Status == "exited"
+      retries: 60
+      delay: 10
+      changed_when: false
+
+    - name: Assert that the uninstall succeeded
+      ansible.builtin.assert:
+        that: not installer_container_info.exists or installer_container_info.container.State.ExitCode == 0
+        fail_msg: "The installer container exited with {{ installer_container_info.container.State.ExitCode | default('?') }}"
+
+    - name: Collect container information
+      community.docker.docker_container_info:
+        name: "eclipse-slm-{{ item }}-1"
+      register: container_info
+      loop: "{{ container_names }}"
+      changed_when: false
+      no_log: true
+
+    - name: Assert that no SLM container is left
+      ansible.builtin.assert:
+        that: not item.exists
+        fail_msg: "Container eclipse-slm-{{ item.item }}-1 still exists"
+      loop: "{{ container_info.results }}"
+      loop_control:
+        label: "eclipse-slm-{{ item.item }}-1"

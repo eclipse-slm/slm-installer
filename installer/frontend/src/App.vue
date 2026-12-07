@@ -18,7 +18,7 @@
 
     <v-main>
       <v-container fluid class="installer-page py-8">
-        <v-row justify="center">
+        <v-row class="justify-center">
           <v-col cols="12" lg="10" xl="8" class="installer-page__content">
 
             <PlaybookRunner />

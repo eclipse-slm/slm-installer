@@ -120,9 +120,8 @@ Environment variables used by backend/runner:
 
 ## Python compatibility
 
-- Local backend development is supported with Python `3.11`, `3.12`, or `3.13`.
-- Python `3.14` is currently blocked on purpose because `pydantic-core` can fall back to a Rust source build that fails with the PyO3 version in the dependency chain.
-- If your workstation only has Python `3.14`, use the Docker-based workflow until upstream wheels are available.
+- The image runs the backend with Python `3.14` (base image `ghcr.io/eclipse-slm/ansible:2.22.1`, ansible-core 2.22.1 on
+  Ubuntu 26.04). Local backend development is supported with Python `3.11` to `3.14`.
 
 ## Start with UI (docker compose)
 
@@ -160,13 +159,6 @@ Start the backend container without an additional argument to run the API contin
 ```bash
 docker compose up --build installer-api
 ```
-
-### Existing path (fully preserved)
-
-```bash
-docker compose -f ansible/installer/docker-compose.yml run --rm installer
-```
-
 
 ### Backend container one-shot install mode
 

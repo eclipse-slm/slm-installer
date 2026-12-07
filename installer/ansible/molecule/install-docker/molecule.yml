@@ -56,7 +56,7 @@ ansible:
     cleanup: cleanup.yml
     destroy: ../default/destroy.yml
     converge: converge.yml
-    verify: ../default/verify.yml
+    verify: verify.yml
 
 scenario:
   name: install-docker

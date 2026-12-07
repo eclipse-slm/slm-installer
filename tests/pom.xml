@@ -22,10 +22,10 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <spring.boot.version>4.2.0</spring.boot.version>
-        <rest-assured.version>6.3.0</rest-assured.version>
+        <rest-assured.version>7.0.0</rest-assured.version>
 
-        <maven.plugin.apache.compiler.version>3.13.0</maven.plugin.apache.compiler.version>
-        <maven.plugin.surefire.version>3.5.4</maven.plugin.surefire.version>
+        <maven.plugin.apache.compiler.version>3.16.0</maven.plugin.apache.compiler.version>
+        <maven.plugin.surefire.version>3.6.1</maven.plugin.surefire.version>
     </properties>
 
     <dependencyManagement>

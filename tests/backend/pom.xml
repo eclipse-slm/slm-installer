@@ -15,9 +15,9 @@
     </parent>
 
     <properties>
-        <slf4j.version>2.0.17</slf4j.version>
-        <logback.version>1.5.34</logback.version>
-        <docker.java.version>3.6.0</docker.java.version>
+        <slf4j.version>2.0.20</slf4j.version>
+        <logback.version>1.6.8</logback.version>
+        <docker.java.version>3.7.1</docker.java.version>
         <apache.httpcomponents.client5.version>5.5.1</apache.httpcomponents.client5.version>
     </properties>
 
@@ -74,6 +74,12 @@
                     <artifactId>groovy-xml</artifactId>
                 </exclusion>
             </exclusions>
+        </dependency>
+        <!-- Since rest-assured 7 the JSON path implementation is optional; the tests use GPath (find{}, count{}) !-->
+        <dependency>
+            <groupId>io.rest-assured</groupId>
+            <artifactId>json-path-gpath</artifactId>
+            <scope>test</scope>
         </dependency>
         <!-- Serialization !-->
         <dependency>
