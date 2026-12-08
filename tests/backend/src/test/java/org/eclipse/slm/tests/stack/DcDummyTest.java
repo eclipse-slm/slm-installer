@@ -18,6 +18,7 @@ import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -41,6 +42,45 @@ public class DcDummyTest {
 
     public static Stream<TestResource> getTestResources() {
         return TestConfig.testResourceList.stream();
+    }
+
+    @Order(5)
+    @Test
+    @DisplayName("Provide Dummy deployment capability")
+    public void provideDummyDeploymentCapability() {
+        if (getDummyCapabilityId() != null) {
+            return;
+        }
+
+        var importRequest = new HashMap<String, Object>();
+        importRequest.put("repositoryUrl", TestConfig.DUMMY_CAPABILITY_REPOSITORY_URL);
+        importRequest.put("branch", TestConfig.DUMMY_CAPABILITY_REF);
+        var capability = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+                .log().all()
+                .contentType(ContentType.JSON)
+                .body(importRequest)
+                .post("/resources/capabilities/import-from-git")
+                .then()
+                .assertThat().statusCode(200)
+                .extract().body().as(new TypeRef<Map<String, Object>>(){});
+
+        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+                .log().all()
+                .contentType(ContentType.JSON)
+                .body(capability)
+                .post("/resources/capabilities")
+                .then()
+                .assertThat().statusCode(anyOf(is(200), is(201)));
+
+        Assertions.assertNotNull(getDummyCapabilityId(), "Capability 'Dummy' not found after the import");
+    }
+
+    private static String getDummyCapabilityId() {
+        Object id = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+                .get("/resources/capabilities")
+                .then()
+                .assertThat().statusCode(200).extract().body().path("find{ it.name == 'Dummy' }.id");
+        return id == null ? null : id.toString();
     }
 
     @Order(10)
