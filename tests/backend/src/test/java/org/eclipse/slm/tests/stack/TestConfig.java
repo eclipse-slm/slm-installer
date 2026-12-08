@@ -32,6 +32,11 @@ public class TestConfig {
     public static final String TEST_RESOURCE_USERNAME = System.getenv().getOrDefault("TEST_RESOURCE_USERNAME", "operation");
     public static final String TEST_RESOURCE_PASSWORD = System.getenv().getOrDefault("TEST_RESOURCE_PASSWORD", "2ZiDLjTF");
 
+    // Deployment capability "Dummy" used by DcDummyTest; the default installation does not import it, so the test
+    // imports it from its repository when it is missing (like the capabilities init file of the resource management)
+    public static final String DUMMY_CAPABILITY_REPOSITORY_URL = System.getenv().getOrDefault("DUMMY_CAPABILITY_REPOSITORY_URL", "https://github.com/eclipse-slm/slm-dc-dummy");
+    public static final String DUMMY_CAPABILITY_REF = System.getenv().getOrDefault("DUMMY_CAPABILITY_REF", "2.0.0");
+
     // Test Resource List
     public static List<TestResource> testResourceList = new ArrayList<>(List.of(
             new TestResource("192.168.0.150", "192.168.0.150", "root", "password"),
