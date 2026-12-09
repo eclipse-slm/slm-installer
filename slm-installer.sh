@@ -69,7 +69,9 @@ if [[ "${EUID}" -ne 0 ]]; then
     exit 1
   fi
 
-  if ! sudo -v; then
+  # "sudo -n true" first: "sudo -v" asks for a password whenever any matching sudoers rule needs one (e.g. the
+  # sudo group rule next to a NOPASSWD rule) and fails without a terminal, although sudo works without a password
+  if ! sudo -n true 2>/dev/null && ! sudo -v; then
     echo "Error: current user does not have sudo privileges required by this script." >&2
     exit 1
   fi
