@@ -114,10 +114,7 @@ public class DcDummyTest {
                 .assertThat().statusCode(201).extract().body().asString().replace("\"", "");
 
         var credentialId = UUID.randomUUID();
-        var credentialData = new HashMap<String, Object>();
-        credentialData.put("credentialDataType", "USERNAME_PASSWORD");
-        credentialData.put("username", testResource.username);
-        credentialData.put("password", testResource.password);
+        var credentialData = testResource.credentialData();
 
         var credential = new HashMap<String, Object>();
         credential.put("id", credentialId.toString());
@@ -130,8 +127,8 @@ public class DcDummyTest {
         credentialCreateRequest.put("entityLinks", List.of());
         credentialCreateRequest.put("fullPathOwnerGroupId", KeycloakUtil.getKeycloakFullPathUserGroupId());
 
+        // no request logging: the request holds the password or the private key of the resource
         given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
                 .baseUri(TestConfig.PLATFORM_MANAGEMENT_BASE_URL)
                 .port(TestConfig.PLATFORM_MANAGEMENT_PORT)
                 .basePath(TestConfig.PLATFORM_MANAGEMENT_BASE_PATH)

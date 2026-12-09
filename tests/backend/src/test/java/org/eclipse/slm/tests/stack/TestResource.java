@@ -5,8 +5,40 @@ public class TestResource {
     String ip;
     String username;
     String password;
+    String privateKey;
+    String publicKey = "";
 
     public TestResource() {
+    }
+
+    public TestResource(String hostname, String ip, String username, String password, String privateKey, String publicKey) {
+        this(hostname, ip, username, password);
+        this.privateKey = privateKey;
+        this.publicKey = publicKey == null ? "" : publicKey;
+    }
+
+    /**
+     * Credential data of the resource for platform-management: KEY_PAIR if a private key is configured, otherwise
+     * USERNAME_PASSWORD. Holds a secret: never log a request with it.
+     */
+    public java.util.Map<String, Object> credentialData() {
+        var data = new java.util.HashMap<String, Object>();
+        if (this.privateKey != null && !this.privateKey.isBlank()) {
+            data.put("credentialDataType", "KEY_PAIR");
+            data.put("privateKey", this.privateKey);
+            data.put("publicKey", this.publicKey);
+        } else {
+            data.put("credentialDataType", "USERNAME_PASSWORD");
+            data.put("username", this.username);
+            data.put("password", this.password);
+        }
+        return data;
+    }
+
+    /** Only the address and the user, never the secret. */
+    @Override
+    public String toString() {
+        return this.username + "@" + this.hostname + " (" + this.ip + ")";
     }
 
     public TestResource(java.lang.String hostname, java.lang.String ip, java.lang.String username, java.lang.String password) {
@@ -48,13 +80,4 @@ public class TestResource {
         this.password = password;
     }
 
-    @java.lang.Override
-    public java.lang.String toString() {
-        return "TestResource{" +
-                "hostname=" + hostname +
-                ", ip=" + ip +
-                ", username=" + username +
-                ", password=" + password +
-                '}';
-    }
 }

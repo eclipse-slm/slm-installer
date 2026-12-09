@@ -91,10 +91,7 @@ public class ResourceManagementTests {
                 .assertThat().statusCode(201).extract().body().asString().replace("\"", "");
 
         var credentialId = UUID.randomUUID();
-        var credentialData = new HashMap<String, Object>();
-        credentialData.put("credentialDataType", "USERNAME_PASSWORD");
-        credentialData.put("username", testResource.username);
-        credentialData.put("password", testResource.password);
+        var credentialData = testResource.credentialData();
 
         var credential = new HashMap<String, Object>();
         credential.put("id", credentialId.toString());
@@ -107,8 +104,8 @@ public class ResourceManagementTests {
         credentialCreateRequest.put("entityLinks", List.of());
         credentialCreateRequest.put("fullPathOwnerGroupId", KeycloakUtil.getKeycloakFullPathUserGroupId());
 
+        // no request logging: the request holds the password or the private key of the resource
         given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
                 .baseUri(TestConfig.PLATFORM_MANAGEMENT_BASE_URL)
                 .port(TestConfig.PLATFORM_MANAGEMENT_PORT)
                 .basePath(TestConfig.PLATFORM_MANAGEMENT_BASE_PATH)
@@ -164,15 +161,12 @@ public class ResourceManagementTests {
     @MethodSource("getTestResources")
     @DisplayName("Delete resources")
     public void deleteResource(TestResource testResource) {
-
-        var response = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
+        // looks at the resources of this test only: the instance may hold other resources (other tests, users)
+        var resourceId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
                 .get("/resources")
                 .then()
-                .assertThat() .statusCode(200).body("$", hasSize(lessThanOrEqualTo (5))).extract().response();
-
-        var resourceId = response.body().path("find{ it.ip == '"+testResource.ip+"' }.id").toString();
-        var resourceCount = Integer.parseInt(response.body().path("count{ it }").toString());
+                .assertThat().statusCode(200).body("ip", hasItem(testResource.ip))
+                .extract().response().body().path("find{ it.ip == '" + testResource.ip + "' }.id").toString();
 
         given()
             .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
@@ -182,9 +176,8 @@ public class ResourceManagementTests {
             .assertThat() .statusCode(200);
 
         given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
                 .get("/resources")
                 .then()
-                .assertThat() .statusCode(200).body("$", hasSize(lessThanOrEqualTo (resourceCount-1)));
+                .assertThat().statusCode(200).body("id", not(hasItem(resourceId)));
     }
 }
