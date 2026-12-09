@@ -4,6 +4,10 @@ import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,25 +30,52 @@ public class TestConfig {
             .setBasePath("/auth/realms/" + KEYCLOAK_REALM)
             .build();
 
-    // Test Resource
-    public static final String TEST_RESOURCE_HOSTNAME = System.getenv().getOrDefault("TEST_RESOURCE_HOSTNAME", "10.17.165.103");
-    public static final String TEST_RESOURCE_IP = System.getenv().getOrDefault("TEST_RESOURCE_IP", "10.17.165.103");
-    public static final String TEST_RESOURCE_USERNAME = System.getenv().getOrDefault("TEST_RESOURCE_USERNAME", "operation");
-    public static final String TEST_RESOURCE_PASSWORD = System.getenv().getOrDefault("TEST_RESOURCE_PASSWORD", "2ZiDLjTF");
-
     // Deployment capability "Dummy" used by DcDummyTest; the default installation does not import it, so the test
     // imports it from its repository when it is missing (like the capabilities init file of the resource management)
     public static final String DUMMY_CAPABILITY_REPOSITORY_URL = System.getenv().getOrDefault("DUMMY_CAPABILITY_REPOSITORY_URL", "https://github.com/eclipse-slm/slm-dc-dummy");
     public static final String DUMMY_CAPABILITY_REF = System.getenv().getOrDefault("DUMMY_CAPABILITY_REF", "2.0.0");
 
-    // Test Resource List
-    public static List<TestResource> testResourceList = new ArrayList<>(List.of(
-            new TestResource("192.168.0.150", "192.168.0.150", "root", "password"),
-            new TestResource("192.168.0.151", "192.168.0.151", "root", "password"),
-            new TestResource("192.168.0.152", "192.168.0.152", "root", "password"),
-            new TestResource("192.168.0.153", "192.168.0.153", "root", "password"),
-            new TestResource("192.168.0.154", "192.168.0.154", "root", "password")
-    ));
+    // Test resources (devices the tests register and, in the Dc*Test classes, connect to via SSH):
+    // TEST_RESOURCES      comma separated list of "ip" or "hostname=ip"
+    // TEST_RESOURCE_USERNAME  SSH user (default root)
+    // TEST_RESOURCE_PASSWORD  password of the SSH user, or
+    // TEST_RESOURCE_PRIVATE_KEY_FILE  private key file of the SSH user (public key: <file>.pub if present)
+    // Without TEST_RESOURCES five placeholder resources are used: enough for the tests that only register resources.
+    public static List<TestResource> testResourceList = loadTestResources();
+
+    static List<TestResource> loadTestResources() {
+        var env = System.getenv();
+        var username = env.getOrDefault("TEST_RESOURCE_USERNAME", "root");
+        var password = env.getOrDefault("TEST_RESOURCE_PASSWORD", "password");
+        var keyFile = env.get("TEST_RESOURCE_PRIVATE_KEY_FILE");
+        String privateKey = null;
+        String publicKey = "";
+        if (keyFile != null && !keyFile.isBlank()) {
+            try {
+                privateKey = Files.readString(Path.of(keyFile));
+                var publicKeyFile = Path.of(keyFile + ".pub");
+                if (Files.exists(publicKeyFile)) {
+                    publicKey = Files.readString(publicKeyFile).strip();
+                }
+            } catch (IOException e) {
+                throw new UncheckedIOException("TEST_RESOURCE_PRIVATE_KEY_FILE cannot be read", e);
+            }
+        }
+        var entries = env.getOrDefault("TEST_RESOURCES",
+                "192.168.0.150,192.168.0.151,192.168.0.152,192.168.0.153,192.168.0.154");
+        var resources = new ArrayList<TestResource>();
+        for (var entry : entries.split(",")) {
+            entry = entry.strip();
+            if (entry.isEmpty()) {
+                continue;
+            }
+            var parts = entry.split("=", 2);
+            var hostname = parts.length == 2 ? parts[0].strip() : entry;
+            var ip = parts.length == 2 ? parts[1].strip() : entry;
+            resources.add(new TestResource(hostname, ip, username, password, privateKey, publicKey));
+        }
+        return resources;
+    }
 
     // Consul
     public static final int CONSUL_PORT = Integer.parseInt(System.getenv().getOrDefault("CONSUL_PORT", "8500"));
