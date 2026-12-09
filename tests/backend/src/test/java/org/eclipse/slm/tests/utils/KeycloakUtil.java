@@ -14,13 +14,19 @@ public class KeycloakUtil {
 
     public static String getKeycloakAccessToken()
     {
+        return getKeycloakAccessToken(TestConfig.KEYCLOAK_USERNAME, TestConfig.KEYCLOAK_PASSWORD);
+    }
+
+    /** Access token of any user of the realm (password grant of the ui client). */
+    public static String getKeycloakAccessToken(String username, String password)
+    {
         try {
             String accessToken = given().spec(TestConfig.KEYCLOAK_SERVICE_SPEC)
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .formParam("grant_type", "password")
                     .formParam("client_id", "ui")
-                    .formParam("username", TestConfig.KEYCLOAK_USERNAME)
-                    .formParam("password", TestConfig.KEYCLOAK_PASSWORD)
+                    .formParam("username", username)
+                    .formParam("password", password)
                     .post("/protocol/openid-connect/token")
                     .then()
                     .assertThat().statusCode(200)
@@ -33,8 +39,21 @@ public class KeycloakUtil {
     }
 
     public static String getKeycloakUserUuid() throws KeycloakAuthException {
+        return getUserUuid(getKeycloakAccessToken());
+    }
+
+    /** Claims of an access token (payload, not verified). */
+    public static JsonNode getClaims(String accessToken) throws KeycloakAuthException {
         try {
-            String accessToken = getKeycloakAccessToken();
+            String[] chunks = accessToken.split("\\.");
+            return JsonMapper.builder().build().readTree(new String(Base64.getUrlDecoder().decode(chunks[1])));
+        } catch (JacksonException e) {
+            throw new KeycloakAuthException("Failed to parse access token", e);
+        }
+    }
+
+    public static String getUserUuid(String accessToken) throws KeycloakAuthException {
+        try {
             String[] chunks = accessToken.split("\\.");
             Base64.Decoder decoder = Base64.getUrlDecoder();
             String payload = new String(decoder.decode(chunks[1]));
