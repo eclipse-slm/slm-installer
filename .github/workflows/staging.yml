@@ -133,4 +133,4 @@ jobs:
       - name: Run external and internal component tests with Maven
         run: |
           cd tests/backend
-          mvn test -Dtest='ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests'
+          mvn test -Dtest='ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests,AccessControlTests'
