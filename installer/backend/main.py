@@ -15,7 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.websockets import WebSocketState
 
-from backend.job_manager import JobManager
+from backend.job_manager import TERMINAL_STATUSES, JobManager
 from backend.runner import PlaybookRunOptions, create_runner
 from backend.version import slm_version
 
@@ -88,6 +88,11 @@ class JobLogsResponse(BaseModel):
     logs: list[Dict[str, Any]]
 
 
+class InstallDefaultsResponse(BaseModel):
+    slmHostname: str
+    slmIp: str
+
+
 class InstallerStopResponse(BaseModel):
     status: str
     message: str
@@ -113,10 +118,6 @@ def _idle_response() -> JobResponse:
         exitCode=None,
         cancelRequested=False,
     )
-
-def _get_active_job_record() -> Optional[Any]:
-    return job_manager.get_active_job()
-
 
 def _verbosity_for_log_level(log_level: LogLevelName) -> int:
     return LOG_LEVEL_TO_VERBOSITY[log_level]
@@ -364,9 +365,19 @@ async def start_uninstall(request: UninstallRequest) -> JobResponse:
     return _record_to_response(latest.to_dict())
 
 
+@api_router.get("/defaults", response_model=InstallDefaultsResponse)
+async def get_defaults() -> InstallDefaultsResponse:
+    """Values the installer was started with (slm-installer.sh / docker-compose.yml), to prefill the form."""
+    return InstallDefaultsResponse(
+        slmHostname=os.getenv("SLM_HOSTNAME", "").strip(),
+        slmIp=os.getenv("SLM_IP", "").strip(),
+    )
+
+
+# The latest job, also when it has finished: after a reload the UI still shows its result and log
 @api_router.get("/job", response_model=JobResponse)
 async def get_job() -> JobResponse:
-    record = _get_active_job_record()
+    record = job_manager.get_latest_job()
     if not record:
         return _idle_response()
     return _record_to_response(record.to_dict())
@@ -374,7 +385,7 @@ async def get_job() -> JobResponse:
 
 @api_router.get("/logs", response_model=JobLogsResponse)
 async def get_job_logs() -> JobLogsResponse:
-    record = _get_active_job_record()
+    record = job_manager.get_latest_job()
     if not record:
         return JobLogsResponse(logs=[])
     return JobLogsResponse(logs=record.logs)
@@ -403,9 +414,15 @@ async def stop_installer() -> InstallerStopResponse:
     )
 
 
+def _is_terminal_status_event(event: Dict[str, Any]) -> bool:
+    return event.get("type") == "status" and event.get("raw", {}).get("newStatus") in TERMINAL_STATUSES
+
+
 @api_router.websocket("/stream")
 async def stream_job(websocket: WebSocket) -> None:
-    record = _get_active_job_record()
+    # The latest job, not only an active one: a job that ended before the client connected still
+    # delivers its log and final status
+    record = job_manager.get_latest_job()
     if not record:
         await websocket.close(code=4404, reason="Job not found")
         return
@@ -414,12 +431,19 @@ async def stream_job(websocket: WebSocket) -> None:
 
     await websocket.accept()
 
-    for event in record.logs:
-        await websocket.send_json(event)
-
+    # Subscribe before taking the snapshot, so that no event falls between replay and live stream;
+    # events that are in both are sent once
     queue = await job_manager.subscribe(job_id)
+    replayed = list(record.logs)
+    replayed_ids = {id(event) for event in replayed}
     try:
-        while True:
+        for event in replayed:
+            await websocket.send_json(event)
+
+        # The job had already ended: its final status was part of the replay
+        finished = any(_is_terminal_status_event(event) for event in replayed)
+
+        while not finished:
             if app.state.shutdown_requested:
                 break
 
@@ -431,11 +455,11 @@ async def stream_job(websocket: WebSocket) -> None:
             if event is None:
                 break
 
+            if id(event) in replayed_ids:
+                continue
+
             await websocket.send_json(event)
-            if (
-                event.get("type") == "status"
-                and event.get("raw", {}).get("newStatus") in {"successful", "failed", "canceled"}
-            ):
+            if _is_terminal_status_event(event):
                 break
     except WebSocketDisconnect:
         await job_manager.unsubscribe(job_id, queue)

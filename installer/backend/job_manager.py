@@ -171,7 +171,7 @@ class JobManager:
         if not job.cancel_requested:
             job.cancel_requested = True
             self.repository.save(job)
-            await self._broadcast(
+            await self.append_event(
                 job_id,
                 {
                     "jobId": job_id,
@@ -243,7 +243,9 @@ class JobManager:
 
         self.repository.save(job)
 
-        await self._broadcast(
+        # Stored in the job log as well: a client that connects after the change (e.g. right after
+        # POST /install) gets it with the replay and does not keep showing "queued"
+        await self.append_event(
             job_id,
             {
                 "jobId": job_id,
