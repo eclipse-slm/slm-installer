@@ -35,7 +35,7 @@
           <span class="text-title-small">Job status</span>
           <v-chip :color="statusColor">{{ status }}</v-chip>
           <v-chip color="secondary" variant="outlined">{{ operationLabel }}</v-chip>
-          <v-chip v-if="cancelRequested" color="warning" variant="outlined">Cancellation requested</v-chip>
+          <v-chip v-if="cancelRequested && isBusy" color="warning" variant="outlined">Cancellation requested</v-chip>
         </div>
 
         <v-alert v-if="errorMessage" type="error" class="mb-4">
@@ -267,10 +267,13 @@ async function restoreLastJob() {
     const logsPayload = (await logsResponse.json()) as JobLogsResponse;
 
     applyJobPayload(jobPayload);
-    events.value = logsPayload.logs;
 
     if (jobPayload.status === 'queued' || jobPayload.status === 'running') {
+      // The stream replays the whole log first, taking it from /logs as well would show it twice
+      events.value = [];
       connectToJob();
+    } else {
+      events.value = logsPayload.logs;
     }
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Unexpected error while checking the active job.';
@@ -384,7 +387,27 @@ watch(
 );
 
 
+// Prefill hostname and IP with the values the installer was started with
+async function loadDefaults() {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/defaults`);
+    if (!response.ok) {
+      return;
+    }
+    const defaults = (await response.json()) as { slmHostname?: string; slmIp?: string };
+    if (!form.slmHostname && defaults.slmHostname) {
+      form.slmHostname = defaults.slmHostname;
+    }
+    if (!form.slmIp && defaults.slmIp) {
+      form.slmIp = defaults.slmIp;
+    }
+  } catch {
+    // optional: the form stays empty
+  }
+}
+
 onMounted(() => {
+  void loadDefaults();
   void restoreLastJob();
 });
 
