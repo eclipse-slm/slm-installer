@@ -15,10 +15,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
+import static org.eclipse.slm.tests.stack.TestResourceSupport.resourceManagement;
+import static org.eclipse.slm.tests.stack.TestResourceSupport.waitUntil;
 import static org.hamcrest.Matchers.*;
 
 /**
@@ -35,7 +36,6 @@ public class DcDummyTest {
     private static final String DUMMY_CAPABILITY_NAME = "Dummy";
     private static final Duration CAPABILITY_TIMEOUT = Duration.ofMinutes(5);
     private static final Duration SERVICE_TIMEOUT = Duration.ofMinutes(5);
-    private static final Duration POLL_INTERVAL = Duration.ofSeconds(5);
 
     // State shared between the ordered test methods: only these objects are changed or deleted
     private static final Map<String, String> createdResourceIdsByIp = new LinkedHashMap<>();
@@ -65,21 +65,6 @@ public class DcDummyTest {
                 .port(TestConfig.SERVICE_MANAGEMENT_PORT)
                 .basePath(TestConfig.SERVICE_MANAGEMENT_BASE_PATH)
                 .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken());
-    }
-
-    private static RequestSpecification resourceManagement() {
-        return given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken());
-    }
-
-    private static void waitUntil(String what, Duration timeout, BooleanSupplier condition) throws InterruptedException {
-        var deadline = System.nanoTime() + timeout.toNanos();
-        while (System.nanoTime() < deadline) {
-            if (condition.getAsBoolean()) {
-                return;
-            }
-            Thread.sleep(POLL_INTERVAL.toMillis());
-        }
-        Assertions.fail(what + " timed out after " + timeout);
     }
 
     private static String firstResourceId() {
@@ -150,80 +135,7 @@ public class DcDummyTest {
     @MethodSource("getTestResources")
     @DisplayName("Add resource")
     public void addResource(TestResource testResource) {
-        var existing = resourceManagement()
-                .get("/resources")
-                .then()
-                .assertThat().statusCode(200).extract().body().path("find{ it.ip == '" + testResource.ip + "' }.id");
-        Assertions.assertNull(existing, "A resource with IP " + testResource.ip + " already exists: "
-                + "the test only uses resources it creates itself, choose other TEST_RESOURCES");
-
-        var resourceCreateRequest = new HashMap<String, Object>();
-        resourceCreateRequest.put("resourceHostname", testResource.hostname);
-        resourceCreateRequest.put("resourceIp", testResource.ip);
-        resourceCreateRequest.put("fullPathOwnerGroupId", KeycloakUtil.getKeycloakFullPathUserGroupId());
-        var digitalNameplate = new HashMap<String, String>();
-        digitalNameplate.put("uriOfTheProduct", "N/A");
-        digitalNameplate.put("manufacturerName", "N/A");
-        digitalNameplate.put("manufacturerProductDesignation", "N/A");
-        digitalNameplate.put("addressInformation", "N/A");
-        digitalNameplate.put("serialNumber", "N/A");
-        resourceCreateRequest.put("digitalNameplateV3", digitalNameplate);
-        var resourceId = resourceManagement()
-                .log().all()
-                .contentType(ContentType.JSON)
-                .body(resourceCreateRequest)
-                .post("/resources")
-                .then()
-                .assertThat().statusCode(201).extract().body().asString().replace("\"", "");
-        try {
-            UUID.fromString(resourceId);
-        } catch (IllegalArgumentException exception) {
-            Assertions.fail("Response string '" + resourceId + "' from addResource request is not an UUID");
-        }
-        createdResourceIdsByIp.put(testResource.ip, resourceId);
-
-        var credentialId = UUID.randomUUID();
-        var credential = new HashMap<String, Object>();
-        credential.put("id", credentialId.toString());
-        credential.put("name", "test-credential-" + credentialId);
-        credential.put("scopesRaw", List.of("REMOTE_ACCESS"));
-        credential.put("data", testResource.credentialData());
-
-        var credentialCreateRequest = new HashMap<String, Object>();
-        credentialCreateRequest.put("credential", credential);
-        credentialCreateRequest.put("entityLinks", List.of());
-        credentialCreateRequest.put("fullPathOwnerGroupId", KeycloakUtil.getKeycloakFullPathUserGroupId());
-
-        // no request logging: the request holds the password or the private key of the resource
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .baseUri(TestConfig.PLATFORM_MANAGEMENT_BASE_URL)
-                .port(TestConfig.PLATFORM_MANAGEMENT_PORT)
-                .basePath(TestConfig.PLATFORM_MANAGEMENT_BASE_PATH)
-                .contentType(ContentType.JSON)
-                .body(credentialCreateRequest)
-                .put("/credentials/" + credentialId)
-                .then()
-                .assertThat().statusCode(200);
-
-        var remoteAccessRequest = new HashMap<String, Object>();
-        remoteAccessRequest.put("fullPathOwnerGroupId", KeycloakUtil.getKeycloakFullPathUserGroupId());
-        remoteAccessRequest.put("credentialId", credentialId.toString());
-        remoteAccessRequest.put("username", testResource.username);
-        remoteAccessRequest.put("connectionPort", 22);
-        remoteAccessRequest.put("connectionType", "ssh");
-
-        resourceManagement()
-                .log().all()
-                .contentType(ContentType.JSON)
-                .body(remoteAccessRequest)
-                .post("/resources/" + resourceId + "/remote-access")
-                .then()
-                .assertThat().statusCode(200);
-
-        resourceManagement()
-                .get("/resources")
-                .then()
-                .assertThat().statusCode(200).body("id", hasItem(resourceId));
+        createdResourceIdsByIp.put(testResource.ip, TestResourceSupport.createResource(testResource));
     }
 
     @Order(20)
@@ -402,16 +314,7 @@ public class DcDummyTest {
         var resourceId = createdResourceIdsByIp.get(testResource.ip);
         Assumptions.assumeTrue(resourceId != null, "Resource " + testResource.ip + " was not created by this test");
 
-        resourceManagement()
-                .log().all()
-                .delete("/resources/" + resourceId)
-                .then()
-                .assertThat().statusCode(200);
+        TestResourceSupport.deleteResource(resourceId);
         createdResourceIdsByIp.remove(testResource.ip);
-
-        resourceManagement()
-                .get("/resources")
-                .then()
-                .assertThat().statusCode(200).body("id", not(hasItem(resourceId)));
     }
 }
