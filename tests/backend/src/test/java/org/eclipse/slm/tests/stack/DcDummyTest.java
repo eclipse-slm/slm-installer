@@ -1,8 +1,5 @@
 package org.eclipse.slm.tests.stack;
 
-import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 import org.eclipse.slm.tests.utils.KeycloakUtil;
 import io.restassured.RestAssured;
 import io.restassured.common.mapper.TypeRef;
@@ -12,23 +9,41 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import java.io.File;
-import java.io.IOException;
-import java.net.URISyntaxException;
-import java.net.URL;
+import java.time.Duration;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
 
+/**
+ * Installs the Dummy deployment capability on the first test resource and deploys / undeploys a service on it.
+ * The Dummy playbooks only run a debug task, so the test needs no container runtime on the resource.
+ * <p>
+ * The test only touches what it creates itself (resources, capability service, service offering, service instance),
+ * so it can run against an instance that already holds other resources and services.
+ */
 @DisplayName("Dummy Deployment Capability")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class DcDummyTest {
+
+    private static final String DUMMY_CAPABILITY_NAME = "Dummy";
+    private static final Duration CAPABILITY_TIMEOUT = Duration.ofMinutes(5);
+    private static final Duration SERVICE_TIMEOUT = Duration.ofMinutes(5);
+    private static final Duration POLL_INTERVAL = Duration.ofSeconds(5);
+
+    // State shared between the ordered test methods: only these objects are changed or deleted
+    private static final Map<String, String> createdResourceIdsByIp = new LinkedHashMap<>();
+    private static String capabilityId;
+    private static String capabilityServiceId;
+    private static String serviceOfferingId;
+    private static String serviceOfferingVersionId;
+    private static String serviceInstanceId;
 
     @BeforeAll
     public static void init()
@@ -44,18 +59,72 @@ public class DcDummyTest {
         return TestConfig.testResourceList.stream();
     }
 
+    private static RequestSpecification serviceManagement() {
+        return given()
+                .baseUri(TestConfig.SERVICE_MANAGEMENT_BASE_URL)
+                .port(TestConfig.SERVICE_MANAGEMENT_PORT)
+                .basePath(TestConfig.SERVICE_MANAGEMENT_BASE_PATH)
+                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken());
+    }
+
+    private static RequestSpecification resourceManagement() {
+        return given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken());
+    }
+
+    private static void waitUntil(String what, Duration timeout, BooleanSupplier condition) throws InterruptedException {
+        var deadline = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadline) {
+            if (condition.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(POLL_INTERVAL.toMillis());
+        }
+        Assertions.fail(what + " timed out after " + timeout);
+    }
+
+    private static String firstResourceId() {
+        var ip = TestConfig.testResourceList.get(0).ip;
+        var resourceId = createdResourceIdsByIp.get(ip);
+        Assumptions.assumeTrue(resourceId != null, "Resource " + ip + " was not created by this test");
+        return resourceId;
+    }
+
+    private static List<Map<String, Object>> getCapabilityServices(String resourceId) {
+        return resourceManagement()
+                .get("/resources/" + resourceId + "/capabilities/services")
+                .then()
+                .assertThat().statusCode(200).extract().body().as(new TypeRef<List<Map<String, Object>>>(){});
+    }
+
+    private static List<Map<String, Object>> getServiceInstances() {
+        return serviceManagement()
+                .get("/services/instances")
+                .then()
+                .assertThat().statusCode(200).extract().body().as(new TypeRef<List<Map<String, Object>>>(){});
+    }
+
+    private static String getDummyCapabilityId() {
+        Object id = resourceManagement()
+                .get("/resources/capabilities")
+                .then()
+                .assertThat().statusCode(200).extract().body().path("find{ it.name == '" + DUMMY_CAPABILITY_NAME + "' }.id");
+        return id == null ? null : id.toString();
+    }
+
     @Order(5)
     @Test
     @DisplayName("Provide Dummy deployment capability")
     public void provideDummyDeploymentCapability() {
-        if (getDummyCapabilityId() != null) {
+        capabilityId = getDummyCapabilityId();
+        if (capabilityId != null) {
             return;
         }
 
+        // The default installation does not import the Dummy capability: import it from its repository
         var importRequest = new HashMap<String, Object>();
         importRequest.put("repositoryUrl", TestConfig.DUMMY_CAPABILITY_REPOSITORY_URL);
         importRequest.put("branch", TestConfig.DUMMY_CAPABILITY_REF);
-        var capability = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        var capability = resourceManagement()
                 .log().all()
                 .contentType(ContentType.JSON)
                 .body(importRequest)
@@ -64,7 +133,7 @@ public class DcDummyTest {
                 .assertThat().statusCode(200)
                 .extract().body().as(new TypeRef<Map<String, Object>>(){});
 
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        resourceManagement()
                 .log().all()
                 .contentType(ContentType.JSON)
                 .body(capability)
@@ -72,15 +141,8 @@ public class DcDummyTest {
                 .then()
                 .assertThat().statusCode(anyOf(is(200), is(201)));
 
-        Assertions.assertNotNull(getDummyCapabilityId(), "Capability 'Dummy' not found after the import");
-    }
-
-    private static String getDummyCapabilityId() {
-        Object id = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .get("/resources/capabilities")
-                .then()
-                .assertThat().statusCode(200).extract().body().path("find{ it.name == 'Dummy' }.id");
-        return id == null ? null : id.toString();
+        capabilityId = getDummyCapabilityId();
+        Assertions.assertNotNull(capabilityId, "Capability '" + DUMMY_CAPABILITY_NAME + "' not found after the import");
     }
 
     @Order(10)
@@ -88,11 +150,12 @@ public class DcDummyTest {
     @MethodSource("getTestResources")
     @DisplayName("Add resource")
     public void addResource(TestResource testResource) {
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
+        var existing = resourceManagement()
                 .get("/resources")
                 .then()
-                .assertThat().statusCode(200);
+                .assertThat().statusCode(200).extract().body().path("find{ it.ip == '" + testResource.ip + "' }.id");
+        Assertions.assertNull(existing, "A resource with IP " + testResource.ip + " already exists: "
+                + "the test only uses resources it creates itself, choose other TEST_RESOURCES");
 
         var resourceCreateRequest = new HashMap<String, Object>();
         resourceCreateRequest.put("resourceHostname", testResource.hostname);
@@ -105,22 +168,26 @@ public class DcDummyTest {
         digitalNameplate.put("addressInformation", "N/A");
         digitalNameplate.put("serialNumber", "N/A");
         resourceCreateRequest.put("digitalNameplateV3", digitalNameplate);
-        var resourceId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        var resourceId = resourceManagement()
                 .log().all()
                 .contentType(ContentType.JSON)
                 .body(resourceCreateRequest)
                 .post("/resources")
                 .then()
                 .assertThat().statusCode(201).extract().body().asString().replace("\"", "");
+        try {
+            UUID.fromString(resourceId);
+        } catch (IllegalArgumentException exception) {
+            Assertions.fail("Response string '" + resourceId + "' from addResource request is not an UUID");
+        }
+        createdResourceIdsByIp.put(testResource.ip, resourceId);
 
         var credentialId = UUID.randomUUID();
-        var credentialData = testResource.credentialData();
-
         var credential = new HashMap<String, Object>();
         credential.put("id", credentialId.toString());
         credential.put("name", "test-credential-" + credentialId);
         credential.put("scopesRaw", List.of("REMOTE_ACCESS"));
-        credential.put("data", credentialData);
+        credential.put("data", testResource.credentialData());
 
         var credentialCreateRequest = new HashMap<String, Object>();
         credentialCreateRequest.put("credential", credential);
@@ -145,7 +212,7 @@ public class DcDummyTest {
         remoteAccessRequest.put("connectionPort", 22);
         remoteAccessRequest.put("connectionType", "ssh");
 
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        resourceManagement()
                 .log().all()
                 .contentType(ContentType.JSON)
                 .body(remoteAccessRequest)
@@ -153,40 +220,20 @@ public class DcDummyTest {
                 .then()
                 .assertThat().statusCode(200);
 
-        try{
-            var uuid = UUID.fromString(resourceId);
-        } catch (IllegalArgumentException exception){
-            Assertions.fail("Response string '" + resourceId + "'from addResource request is not an UUID");
-        }
-
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
+        resourceManagement()
                 .get("/resources")
                 .then()
-                .assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (1)));
+                .assertThat().statusCode(200).body("id", hasItem(resourceId));
     }
 
     @Order(20)
     @Test
     @DisplayName("Install deployment capability on resource")
     public void addDummyDeploymentCapability() throws InterruptedException {
-        List<TestResource> testResourceList =  getTestResources().collect(Collectors.toList());
-        int resourceCount = testResourceList.size();
+        var resourceId = firstResourceId();
+        Assumptions.assumeTrue(capabilityId != null, "Dummy capability not available");
 
-        var resourceId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
-                .get("/resources")
-                .then()
-                .assertThat() .statusCode(200).extract().body().path("find{ it.ip == '"+testResourceList.get(0).ip+"' }.id").toString();
-
-        var dcName = "Dummy";
-        var capabilityId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
-                .get("/resources/capabilities")
-                .then()
-                .assertThat() .statusCode(200).extract().body().path("find{ it.name == '"+dcName+"' }.id").toString();
-
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        resourceManagement()
                 .log().all()
                 .queryParam("capabilityId", capabilityId)
                 .queryParam("fullPathOwnerGroupId", KeycloakUtil.getKeycloakFullPathUserGroupId())
@@ -194,300 +241,157 @@ public class DcDummyTest {
                 .body(new HashMap<String, String>())
                 .put("/resources/" + resourceId + "/capabilities")
                 .then()
-                .assertThat() .statusCode(200);
+                .assertThat().statusCode(200);
 
-        long start_time = System.currentTimeMillis();
-        long timeout = 20000;
-        while (System.currentTimeMillis() < start_time + timeout) {
-
-            var deploymentCapabilities = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                    .get("/resources/" + resourceId + "/capabilities/services")
-                    .then()
-                    .assertThat() .statusCode(200).extract().body().as(new TypeRef<List<Object>>(){});
-
-            if (deploymentCapabilities.size() > 0)
-            {
-                return;
+        waitUntil("Install of the Dummy capability", CAPABILITY_TIMEOUT, () -> {
+            var service = getCapabilityServices(resourceId).stream()
+                    .filter(s -> capabilityId.equals(String.valueOf(s.get("capabilityId"))))
+                    .findFirst();
+            if (service.isEmpty()) {
+                return false;
             }
-            else
-            {
-                Thread.sleep(10000);
+            var status = String.valueOf(service.get().get("status"));
+            Assertions.assertNotEquals("FAILED", status, "Install of the Dummy capability failed");
+            if ("READY".equals(status)) {
+                capabilityServiceId = String.valueOf(service.get().get("id"));
+                return true;
             }
-        }
-
-        Assertions.fail("Add of deployment capability timed out");
+            return false;
+        });
     }
 
     @Order(30)
     @Test
     @DisplayName("Create Service Offering")
-    public void createServiceOffering() throws URISyntaxException, IOException {
-        RequestSpecification requestSpecification = RestAssured.given()
-            .baseUri(TestConfig.SERVICE_MANAGEMENT_BASE_URL)
-            .port(TestConfig.SERVICE_MANAGEMENT_PORT)
-            .basePath(TestConfig.SERVICE_MANAGEMENT_BASE_PATH);
-        TestServiceVendor serviceVendor = TestConfig.TEST_SERVICE_VENDOR;
-
-        ClassLoader classLoader = getClass().getClassLoader();
-        URL resource = classLoader.getResource("service-offering.json");
-        ObjectNode serviceOfferingJson = (ObjectNode) JsonMapper.builder().build().readTree(new File(resource.toURI()));
-
-        // Get Service Vendor count
-        var serviceVendorCount = Integer.parseInt(
-                given().spec(requestSpecification)
-                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
-            .get("/services/vendors")
-            .then().assertThat() .statusCode(200)
-            .extract().body().path("count{ it }").toString()
-        );
-
-        if(serviceVendorCount == 0) {
-            given().spec(requestSpecification)
-                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
-            .contentType(ContentType.JSON)
-            .body(serviceVendor)
-            .post("/services/vendors/")
-            .then().assertThat() .statusCode(200);
+    public void createServiceOffering() {
+        var serviceVendorCount = serviceManagement()
+                .get("/services/vendors")
+                .then().assertThat().statusCode(200)
+                .extract().body().as(new TypeRef<List<Object>>(){}).size();
+        if (serviceVendorCount == 0) {
+            serviceManagement()
+                    .log().all()
+                    .contentType(ContentType.JSON)
+                    .body(TestConfig.TEST_SERVICE_VENDOR)
+                    .post("/services/vendors/")
+                    .then().assertThat().statusCode(200);
         }
+        var serviceVendorId = serviceManagement()
+                .get("/services/vendors")
+                .then().assertThat().statusCode(200).body("$", hasSize(greaterThanOrEqualTo(1)))
+                .extract().body().path("[0].id").toString();
 
-        var serviceVendorId = given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .get("/services/vendors")
-        .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (1)))
-        .extract().body().path("[0].id").toString();
-
-        serviceOfferingJson.put("serviceVendorId", serviceVendorId);
-
-
-        var serviceOfferingCount = Integer.parseInt(
-            given().spec(requestSpecification)
-                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        // Own offering with a unique name; the Dummy capability supports DOCKER_CONTAINER, its playbooks ignore the image
+        var offering = new HashMap<String, Object>();
+        offering.put("name", "DcDummyTest " + UUID.randomUUID().toString().substring(0, 8));
+        offering.put("description", "Service offering of the system test DcDummyTest");
+        offering.put("shortDescription", "DcDummyTest");
+        offering.put("serviceCategoryId", 1);
+        offering.put("serviceVendorId", serviceVendorId);
+        serviceOfferingId = serviceManagement()
                 .log().all()
-            .get("/services/offerings?withImage=false")
-            .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (0)))
-            .extract().body().path("count{ it }").toString()
-        );
+                .contentType(ContentType.JSON)
+                .body(offering)
+                .post("/services/offerings")
+                .then().assertThat().statusCode(anyOf(is(200), is(201)))
+                .extract().body().path("serviceOfferingId").toString();
 
-        if(serviceOfferingCount == 0) {
-            given().spec(requestSpecification)
-                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        var deploymentDefinition = new HashMap<String, Object>();
+        deploymentDefinition.put("deploymentType", "DOCKER_CONTAINER");
+        deploymentDefinition.put("imageRepository", "dummy");
+        deploymentDefinition.put("imageTag", "latest");
+        var version = new HashMap<String, Object>();
+        version.put("serviceOfferingId", serviceOfferingId);
+        version.put("version", "1.0.0");
+        version.put("deploymentDefinition", deploymentDefinition);
+        serviceOfferingVersionId = serviceManagement()
                 .log().all()
-            .contentType(ContentType.JSON)
-            .body(serviceOfferingJson)
-            .post("/services/offerings")
-            .then()
-            .assertThat().statusCode(anyOf(is(200), is(500)));
-        }
-
-        given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .get("/services/offerings?withImage=false")
-        .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (1)));
-
-        return;
+                .contentType(ContentType.JSON)
+                .body(version)
+                .post("/services/offerings/" + serviceOfferingId + "/versions")
+                .then().assertThat().statusCode(anyOf(is(200), is(201)))
+                .extract().body().path("serviceOfferingVersionId").toString();
     }
 
     @Order(40)
     @Test
     @DisplayName("Deploy Service")
-    public void deployService() throws URISyntaxException, IOException, InterruptedException {
-        RequestSpecification requestSpecification = RestAssured.given()
-            .baseUri(TestConfig.SERVICE_MANAGEMENT_BASE_URL)
-            .port(TestConfig.SERVICE_MANAGEMENT_PORT)
-            .basePath(TestConfig.SERVICE_MANAGEMENT_BASE_PATH);
+    public void deployService() throws InterruptedException {
+        var resourceId = firstResourceId();
+        Assumptions.assumeTrue(capabilityServiceId != null, "Dummy capability not installed");
+        Assumptions.assumeTrue(serviceOfferingVersionId != null, "Service offering not created");
 
-        ClassLoader classLoader = getClass().getClassLoader();
-        URL resource = classLoader.getResource("service-order.json");
-        ObjectNode serviceOrderJson = (ObjectNode) JsonMapper.builder().build().readTree(new File(resource.toURI()));
-
-        // Get Resource ID
-        String resourceId = given()
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .get("/resources")
-        .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (1)))
-        .extract().body().path("[0].id").toString();
-
-        // Get Service Offering ID
-        String serviceOfferingId = given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .get("/services/offerings?withImage=false")
-        .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (1)))
-        .extract().body().path("[0].id").toString();
-
-        // Get PreOrder Service Instance Count
-        int preOrderServiceInstanceCount = Integer.parseInt(
-            given().spec(requestSpecification)
-                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        var serviceOrder = new HashMap<String, Object>();
+        serviceOrder.put("serviceOptionValues", List.of());
+        serviceOrder.put("deploymentCapabilityServiceId", capabilityServiceId);
+        serviceManagement()
                 .log().all()
-            .get("/services/instances")
-            .then().assertThat() .statusCode(200)
-            .extract().body().path("count{ it }").toString()
-        );
+                .contentType(ContentType.JSON)
+                .body(serviceOrder)
+                .post("/services/offerings/" + serviceOfferingId + "/versions/" + serviceOfferingVersionId + "/order")
+                .then()
+                .assertThat().statusCode(200);
 
-        // Order Service
-        given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .contentType(ContentType.JSON)
-        .queryParam("resourceId", resourceId)
-        .body(serviceOrderJson)
-        .post("/services/offerings/" + serviceOfferingId + "/order")
-        .then()
-        .assertThat() .statusCode( anyOf(is(200),is(500)) );
-
-        int postOrderServiceInstanceCount = preOrderServiceInstanceCount;
-
-        long start_time = System.currentTimeMillis();
-        long timeout = 20000;
-
-        while(
-            postOrderServiceInstanceCount == preOrderServiceInstanceCount &&
-            System.currentTimeMillis() < start_time + timeout
-        ) {
-            // Get Service Instance Count
-            postOrderServiceInstanceCount = Integer.parseInt(
-                given().spec(requestSpecification)
-                    .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                    .log().all()
-                .get("/services/instances")
-                .then().assertThat() .statusCode(200)
-                .extract().body().path("count{ it }").toString()
-            );
-
-            System.out.println("Wait for order to be finished.");
-            Thread.sleep(10000);
-        }
-
-        // Check if Pre-/PostOrder Count diffs
-        given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .get("/services/instances")
-        .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (preOrderServiceInstanceCount+1)));
-
-        return;
+        waitUntil("Deployment of the service", SERVICE_TIMEOUT, () -> {
+            var instance = getServiceInstances().stream()
+                    .filter(i -> serviceOfferingVersionId.equals(String.valueOf(i.get("serviceOfferingVersionId"))))
+                    .findFirst();
+            instance.ifPresent(i -> {
+                Assertions.assertEquals(resourceId, String.valueOf(i.get("resourceId")),
+                        "Service instance runs on another resource");
+                serviceInstanceId = String.valueOf(i.get("id"));
+            });
+            return instance.isPresent();
+        });
     }
 
     @Order(50)
     @Test
     @DisplayName("Undeploy dummy service")
     public void undeployService() throws InterruptedException {
-        RequestSpecification requestSpecification = RestAssured.given()
-            .baseUri(TestConfig.SERVICE_MANAGEMENT_BASE_URL)
-            .port(TestConfig.SERVICE_MANAGEMENT_PORT)
-            .basePath(TestConfig.SERVICE_MANAGEMENT_BASE_PATH);
+        Assumptions.assumeTrue(serviceInstanceId != null, "Service not deployed");
 
-        // Get Service Instance ID
-        String serviceInstanceId = given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .get("services/instances")
-        .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (1)))
-        .extract().body().path("[0].id").toString();
-
-        // Get PreUndeploy Service Instance Count
-        int preUndeployServiceInstanceCount = Integer.parseInt(
-            given().spec(requestSpecification)
-                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        serviceManagement()
                 .log().all()
-            .get("/services/instances")
-            .then().assertThat() .statusCode(200)
-            .extract().body().path("count{ it }").toString()
-        );
+                .delete("/services/instances/" + serviceInstanceId)
+                .then().assertThat().statusCode(200);
 
-        // Delete Service Instance ID
-        given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .delete("/services/instances/" + serviceInstanceId)
-        .then().assertThat() .statusCode(200);
-
-        // TODO add wait for deployment finish
-        int postUndeployServiceInstanceCount = preUndeployServiceInstanceCount;
-
-        long start_time = System.currentTimeMillis();
-        long timeout = 240000;
-
-        while(
-            postUndeployServiceInstanceCount == preUndeployServiceInstanceCount &&
-            System.currentTimeMillis() < start_time + timeout
-        ) {
-            postUndeployServiceInstanceCount = Integer.parseInt(
-                given().spec(requestSpecification)
-                    .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                    .log().all()
-                .get("/services/instances")
-                .then().assertThat() .statusCode(200)
-                .extract().body().path("count{ it }").toString()
-            );
-
-            System.out.println("Wait for undeploy to be finished.");
-            Thread.sleep(10000);
-        }
-
-        given().spec(requestSpecification)
-            .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-            .log().all()
-        .get("/services/instances")
-        .then().assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo (preUndeployServiceInstanceCount-1)));
-
-
-        return;
+        waitUntil("Undeployment of the service", SERVICE_TIMEOUT, () -> getServiceInstances().stream()
+                .noneMatch(i -> serviceInstanceId.equals(String.valueOf(i.get("id")))));
+        serviceInstanceId = null;
     }
 
     @Order(60)
     @Test
     @DisplayName("Remove Dummy deployment capability")
     public void removeDummyDeploymentCapability() throws InterruptedException {
-        List<TestResource> testResourceList =  getTestResources().collect(Collectors.toList());
-        int resourceCount = testResourceList.size();
+        var resourceId = firstResourceId();
+        Assumptions.assumeTrue(capabilityServiceId != null, "Dummy capability not installed");
 
-        var resourceId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
-                .get("/resources")
-                .then()
-                .assertThat() .statusCode(200).body("$", hasSize(lessThanOrEqualTo (resourceCount))).extract().body().path("find{ it.ip == '"+testResourceList.get(0).ip+"' }.id").toString();
-
-        var dcName = "Dummy";
-        var capabilityId = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
-                .get("/resources/capabilities")
-                .then()
-                .assertThat() .statusCode(200).body("$", hasSize(greaterThanOrEqualTo(1))).extract().body().path("find{ it.name == '"+dcName+"' }.id").toString();
-
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        resourceManagement()
                 .log().all()
                 .queryParam("capabilityId", capabilityId)
                 .delete("/resources/" + resourceId + "/capabilities")
                 .then()
-                .assertThat() .statusCode(200);
+                .assertThat().statusCode(200);
 
-        long start_time = System.currentTimeMillis();
-        long timeout = 20000;
-        while (System.currentTimeMillis() < start_time + timeout) {
+        waitUntil("Uninstall of the Dummy capability", CAPABILITY_TIMEOUT, () -> getCapabilityServices(resourceId)
+                .stream().noneMatch(s -> capabilityServiceId.equals(String.valueOf(s.get("id")))));
+        capabilityServiceId = null;
+    }
 
-            var deploymentCapabilities = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                    .get("/resources/" + resourceId + "/capabilities/services")
-                    .then()
-                    .assertThat() .statusCode(200).extract().body().as(new TypeRef<List<Object>>(){});
+    @Order(65)
+    @Test
+    @DisplayName("Delete Service Offering")
+    public void deleteServiceOffering() {
+        Assumptions.assumeTrue(serviceOfferingId != null, "Service offering not created");
 
-            if (deploymentCapabilities.size() == 0)
-            {
-                return;
-            }
-            else
-            {
-                Thread.sleep(10000);
-            }
-        }
-
-        Assertions.fail("Remove of deployment capability timed out");
+        serviceManagement()
+                .log().all()
+                .delete("/services/offerings/" + serviceOfferingId)
+                .then().assertThat().statusCode(200);
+        serviceOfferingId = null;
+        serviceOfferingVersionId = null;
     }
 
     @Order(70)
@@ -495,27 +399,19 @@ public class DcDummyTest {
     @MethodSource("getTestResources")
     @DisplayName("Delete resource")
     public void deleteResource(TestResource testResource) {
+        var resourceId = createdResourceIdsByIp.get(testResource.ip);
+        Assumptions.assumeTrue(resourceId != null, "Resource " + testResource.ip + " was not created by this test");
 
-        var response = given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
-                .get("/resources")
-                .then()
-                .assertThat() .statusCode(200).body("$", hasSize(lessThanOrEqualTo (5))).extract().response();
-
-        var resourceId = response.body().path("find{ it.ip == '"+testResource.ip+"' }.id").toString();
-        var resourceCount = Integer.parseInt(response.body().path("count{ it }").toString());
-
-        given()
-                .auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        resourceManagement()
                 .log().all()
                 .delete("/resources/" + resourceId)
                 .then()
-                .assertThat() .statusCode(200);
+                .assertThat().statusCode(200);
+        createdResourceIdsByIp.remove(testResource.ip);
 
-        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
-                .log().all()
+        resourceManagement()
                 .get("/resources")
                 .then()
-                .assertThat() .statusCode(200).body("$", hasSize(lessThanOrEqualTo (resourceCount-1)));
+                .assertThat().statusCode(200).body("id", not(hasItem(resourceId)));
     }
 }
