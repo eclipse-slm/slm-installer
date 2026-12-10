@@ -134,3 +134,13 @@ jobs:
         run: |
           cd tests/backend
           mvn test -Dtest='ConsulTests,KeycloakTests,VaultTests,NotificationServiceTests,ResourceManagementTests,ServiceManagementTests,AccessControlTests'
+      # Installs the Dummy deployment capability and deploys / undeploys a service. The Dummy playbooks run on
+      # localhost of the Ansible job and never connect to the resource, so the staging VM itself is registered as
+      # test resource (without a working credential). DcK3sTest and DcDockerSwarmTest need real nodes and are not
+      # run in CI.
+      - name: Run Dummy deployment capability test with Maven
+        env:
+          TEST_RESOURCES: ${{ inputs.vm-hostname }}=${{ inputs.vm-ip }}
+        run: |
+          cd tests/backend
+          mvn test -Dtest=DcDummyTest
