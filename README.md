@@ -48,6 +48,32 @@ When running in `ui` mode, the backend is exposed through the frontend host unde
 The installer UI includes a `Stop Installer` action in the top-right app bar.
 It stops and removes the installer frontend and backend containers.
 
+## Installations with installer images before 2026-12-12
+
+Installer images built before 2026-12-12 (including all releases up to 1.4.0) printed passwords, tokens and client
+secrets in plain text in the installation log: the generated environment (`ENV`), the Keycloak admin password, client
+secrets of the Keycloak clients and the Consul master token. The log is kept in three places, all inside the
+installer container:
+
+- the Docker log of the container (`docker logs eclipse-slm-installer-installer-api-1`, or the name you gave the
+  container),
+- the log of the last job shown in the UI and returned by `GET /api/logs`,
+- the artifacts of `ansible-runner` in the container.
+
+If you installed with such an image:
+
+1. Remove the installer container; this deletes all three. In UI mode use `Stop Installer` or
+   `docker compose -p eclipse-slm-installer down` (this stops only the installer, not SLM). A container started with
+   `docker run --rm` is already gone; check that no installer container is left with `docker ps -a`.
+2. Delete copies of the log you saved, e.g. output of the terminal, CI job logs or files attached to issues.
+3. If the log was shared with anyone or stored where others can read it (CI logs of a public repository, tickets),
+   treat the passwords as known: reinstall SLM with new passwords (uninstall, then install with a new `env.yml`).
+
+Newer images hide these values (`no_log`, see
+[ansible-collection-slm](https://github.com/eclipse-slm/ansible-collection-slm)). The log levels `DEBUG` and `TRACE`
+still print module arguments such as request headers with tokens; use them only for debugging and do not share such a
+log.
+
 ## Repository layout
 
 | Directory | Content |
