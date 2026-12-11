@@ -132,6 +132,11 @@ import ConfirmDialog from './ConfirmDialog.vue';
 import { type JobEvent, useJobStream } from '../composables/useJobStream';
 import { getApiBaseUrl } from '../config/runtimeConfig';
 
+const emit = defineEmits<{
+  // An install job that this page followed has finished successfully
+  (event: 'install-successful'): void;
+}>();
+
 type JobStatus = 'idle' | 'queued' | 'running' | 'successful' | 'failed' | 'canceled';
 type JobOperation = 'install' | 'uninstall';
 type LogLevel = 'standard' | 'detailed' | 'debug' | 'trace';
@@ -416,6 +421,9 @@ async function cancelJob() {
 watch(isBusy, (busy, wasBusy) => {
   if (wasBusy && !busy) {
     void loadInstallation();
+    if (operation.value === 'install' && status.value === 'successful') {
+      emit('install-successful');
+    }
   }
 });
 

@@ -21,7 +21,7 @@
         <v-row class="justify-center">
           <v-col cols="12" lg="10" xl="8" class="installer-page__content">
 
-            <PlaybookRunner />
+            <PlaybookRunner @install-successful="showStopAfterInstallDialog = true" />
           </v-col>
         </v-row>
       </v-container>
@@ -38,6 +38,20 @@
       @confirm="stopInstaller"
       @cancel="showStopDialog = false"
     />
+
+    <ConfirmDialog
+      v-model="showStopAfterInstallDialog"
+      title="Installation finished"
+      confirm-text="Stop Installer"
+      cancel-text="Keep running"
+      confirm-color="primary"
+      :loading="stoppingInstaller"
+      @confirm="stopInstaller"
+      @cancel="showStopAfterInstallDialog = false"
+    >
+      SLM is installed. The installer is not needed any more: stopping it removes its containers, including the log of
+      this installation. Start it again with <code>./slm-installer.sh --mode ui</code> to uninstall SLM.
+    </ConfirmDialog>
 
     <v-snackbar
       v-model="showStopSuccess"
@@ -57,11 +71,13 @@ import ConfirmDialog from './components/ConfirmDialog.vue';
 import { getApiBaseUrl } from './config/runtimeConfig';
 
 const showStopDialog = ref(false);
+const showStopAfterInstallDialog = ref(false);
 const stoppingInstaller = ref(false);
 const showStopSuccess = ref(false);
 
 async function stopInstaller() {
   showStopDialog.value = false;
+  showStopAfterInstallDialog.value = false;
   stoppingInstaller.value = true;
   const apiBase = getApiBaseUrl();
 
