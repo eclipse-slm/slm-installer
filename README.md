@@ -29,6 +29,33 @@ chmod +x slm-installer.sh
 
 The UI stack is started with Docker Compose project name `eclipse-slm-installer`.
 
+## Access to the UI
+
+The installer UI and its API have no authentication, and whoever reaches them can install and uninstall SLM and read
+the log of the last job. They therefore listen only on `127.0.0.1:6060` of the installer host. From another machine,
+open an SSH tunnel and use `http://localhost:6060` there:
+
+```bash
+ssh -L 6060:localhost:6060 <user>@<installer-host>
+```
+
+If a tunnel is not possible, set the bind address (and optionally the port) when starting the UI, e.g. for all
+interfaces. Do this only in a trusted network and stop the installer afterwards:
+
+```bash
+INSTALLER_UI_BIND_ADDRESS=0.0.0.0 INSTALLER_UI_PORT=6060 ./slm-installer.sh --mode ui
+```
+
+The installer is not needed once SLM is installed. After a successful installation the UI offers to stop it; the
+`Stop Installer` action in the top-right app bar does the same at any time. Stopping removes the installer containers,
+and with them the log of the installation. Start the UI again (`--mode ui`) to uninstall SLM.
+
+## Files with secrets
+
+The installation directory (`INSTALL_DIRECTORY`, default `/opt/eclipse-slm`) holds the passwords and tokens of the
+installation: `env.yml` and `deployment/.env` (mode `0600`) and the compose files in `deployment/` (directory mode
+`0750`). The directory itself is `0750`, owned by `root`; read the files with `sudo`.
+
 Examples:
 
 ```bash
@@ -39,14 +66,11 @@ Examples:
 
 ## API endpoints (UI mode)
 
-When running in `ui` mode, the backend is exposed through the frontend host under `/api`.
+When running in `ui` mode, the backend is exposed through the frontend under `/api` (same address, see above).
 
-- Swagger UI: `http://<installer-host>:6060/api/docs`
-- OpenAPI JSON: `http://<installer-host>:6060/api/openapi.json`
-- ReDoc: `http://<installer-host>:6060/api/redoc`
-
-The installer UI includes a `Stop Installer` action in the top-right app bar.
-It stops and removes the installer frontend and backend containers.
+- Swagger UI: `http://localhost:6060/api/docs`
+- OpenAPI JSON: `http://localhost:6060/api/openapi.json`
+- ReDoc: `http://localhost:6060/api/redoc`
 
 ## Repository layout
 

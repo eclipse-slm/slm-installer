@@ -30,6 +30,10 @@ DEPLOYMENT_HOST_HOSTNAME="${DEPLOYMENT_HOST_HOSTNAME:-localhost}"
 DEPLOYMENT_HOST_USER="${DEPLOYMENT_HOST_USER:-}"
 DEPLOYMENT_HOST_PASSWORD="${DEPLOYMENT_HOST_PASSWORD:-}"
 SLM_UNINSTALL_REMOVE_IMAGES="${SLM_UNINSTALL_REMOVE_IMAGES:-true}"
+# UI mode: the installer UI has no authentication, so it listens only on this host by default. Set to 0.0.0.0 (or an
+# address of this host) to reach it from the network.
+INSTALLER_UI_BIND_ADDRESS="${INSTALLER_UI_BIND_ADDRESS:-127.0.0.1}"
+INSTALLER_UI_PORT="${INSTALLER_UI_PORT:-6060}"
 
 echo "Eclipse Service Lifecycle Management | Installer | Version: ${SLM_VERSION}"
 
@@ -102,13 +106,13 @@ prompt_required_with_default() {
   done
 }
 
-# Reads a top-level scalar from the env.yml that the install writes (ENV | to_nice_yaml).
+# Reads a top-level scalar from the env.yml that the install writes (ENV | to_nice_yaml, mode 0600, owner root).
 read_env_yml_value() {
   local file="$1"
   local key="$2"
 
   # Print the first top-level "<key>: <value>" entry, trimmed and unquoted.
-  sed -n -e "s/^${key}:[[:space:]]*//" -e 'T' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 'p' -e 'q' "${file}"
+  sudo sed -n -e "s/^${key}:[[:space:]]*//" -e 'T' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 'p' -e 'q' "${file}"
 }
 
 if [[ -z "${INSTALL_DIRECTORY}" ]]; then
@@ -145,6 +149,8 @@ DEPLOYMENT_HOST_HOSTNAME=${DEPLOYMENT_HOST_HOSTNAME}
 DEPLOYMENT_HOST_USER=${DEPLOYMENT_HOST_USER}
 DEPLOYMENT_HOST_PASSWORD=${DEPLOYMENT_HOST_PASSWORD}
 SLM_UNINSTALL_REMOVE_IMAGES=${SLM_UNINSTALL_REMOVE_IMAGES}
+INSTALLER_UI_BIND_ADDRESS=${INSTALLER_UI_BIND_ADDRESS}
+INSTALLER_UI_PORT=${INSTALLER_UI_PORT}
 EOF
 
   sudo docker compose \
@@ -153,18 +159,34 @@ EOF
     -f "${COMPOSE_FILE}" \
     up -d --pull always --remove-orphans
 
-  echo "Open installer UI with one of these URLs:"
-  echo "  http://localhost:6060"
-  host_ips="$(hostname -I 2>/dev/null | tr ' ' '\n' | sed '/^$/d' | sort -u)"
-  if [[ -n "${host_ips}" ]]; then
-    while IFS= read -r ip; do
-      # Skip typical Docker bridge gateway addresses like 172.17.0.1, 172.18.0.1, ...
-      if [[ "${ip}" =~ ^172\.(1[7-9]|2[0-9]|3[0-1])\.0\.1$ ]]; then
-        continue
+  case "${INSTALLER_UI_BIND_ADDRESS}" in
+    127.*|localhost|::1)
+      echo "Open installer UI: http://localhost:${INSTALLER_UI_PORT}"
+      echo "The UI is reachable only from this host. From another machine, open an SSH tunnel"
+      echo "  ssh -L ${INSTALLER_UI_PORT}:localhost:${INSTALLER_UI_PORT} $(id -un)@$(hostname -f 2>/dev/null || hostname)"
+      echo "and open http://localhost:${INSTALLER_UI_PORT} there."
+      ;;
+    0.0.0.0)
+      echo "WARNING: the installer UI has no authentication and is reachable from the network." >&2
+      echo "Open installer UI with one of these URLs:"
+      echo "  http://localhost:${INSTALLER_UI_PORT}"
+      host_ips="$(hostname -I 2>/dev/null | tr ' ' '\n' | sed '/^$/d' | sort -u)"
+      if [[ -n "${host_ips}" ]]; then
+        while IFS= read -r ip; do
+          # Skip typical Docker bridge gateway addresses like 172.17.0.1, 172.18.0.1, ...
+          if [[ "${ip}" =~ ^172\.(1[7-9]|2[0-9]|3[0-1])\.0\.1$ ]]; then
+            continue
+          fi
+          echo "  http://${ip}:${INSTALLER_UI_PORT}"
+        done <<< "${host_ips}"
       fi
-      echo "  http://${ip}:6060"
-    done <<< "${host_ips}"
-  fi
+      ;;
+    *)
+      echo "WARNING: the installer UI has no authentication and is reachable from the network." >&2
+      echo "Open installer UI: http://${INSTALLER_UI_BIND_ADDRESS}:${INSTALLER_UI_PORT}"
+      ;;
+  esac
+  echo "Stop the installer once SLM is installed (\"Stop Installer\" in the UI)."
   exit 0
 fi
 
@@ -182,7 +204,8 @@ elif [[ "${INSTALLER_MODE}" == "uninstall" ]]; then
   # install time and fall back to this host's identity, so that uninstall stays non-interactive with
   # such installer images. Newer collection versions only need INSTALL_DIRECTORY.
   ENV_YML="${INSTALL_DIRECTORY}/env.yml"
-  if [[ -r "${ENV_YML}" ]]; then
+  # Readable by root only (written with mode 0600)
+  if sudo test -r "${ENV_YML}"; then
     if [[ -z "${SLM_HOSTNAME}" ]]; then
       SLM_HOSTNAME="$(read_env_yml_value "${ENV_YML}" "SLM_HOSTNAME")"
     fi

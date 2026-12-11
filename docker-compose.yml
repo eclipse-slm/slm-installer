@@ -26,4 +26,6 @@ services:
     depends_on:
       - installer-api
     ports:
-      - "6060:80"
+      # The installer has no authentication and can install and uninstall SLM: reachable only from this host by
+      # default (use an SSH tunnel). INSTALLER_UI_BIND_ADDRESS=0.0.0.0 makes it reachable from the network.
+      - "${INSTALLER_UI_BIND_ADDRESS:-127.0.0.1}:${INSTALLER_UI_PORT:-6060}:80"
