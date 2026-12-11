@@ -39,6 +39,8 @@ app.add_middleware(
 job_manager = JobManager()
 FIXED_SLM_VERSION = slm_version()
 INSTALLER_COMPOSE_PROJECT_NAME = "eclipse-slm-installer"
+# Compose project of the installed SLM (ENV.COMPOSE_PROJECT_NAME in the eclipse.slm collection)
+SLM_COMPOSE_PROJECT_NAME = "eclipse-slm"
 api_router = APIRouter(prefix=API_PREFIX)
 
 
@@ -93,6 +95,12 @@ class InstallDefaultsResponse(BaseModel):
     slmIp: str
 
 
+class InstallationResponse(BaseModel):
+    installed: bool
+    containers: int
+    volumes: int
+
+
 class InstallerStopResponse(BaseModel):
     status: str
     message: str
@@ -126,6 +134,48 @@ def _verbosity_for_log_level(log_level: LogLevelName) -> int:
 def _raise_if_active_job_exists() -> None:
     if job_manager.get_active_job() is not None:
         raise HTTPException(status_code=409, detail="Another install or uninstall job is already running")
+
+
+def _slm_compose_project_name() -> str:
+    return os.getenv("SLM_COMPOSE_PROJECT_NAME", SLM_COMPOSE_PROJECT_NAME)
+
+
+def _count_docker_objects(kind: str, project_name: str) -> int:
+    command = ["docker", kind, "ls", "-q", "--filter", f"label=com.docker.compose.project={project_name}"]
+    if kind == "container":
+        command.insert(3, "-a")
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.returncode != 0:
+        raise RuntimeError(f"docker {kind} ls failed: {result.stderr.strip()}")
+    return len([line for line in result.stdout.splitlines() if line.strip()])
+
+
+def _existing_installation() -> InstallationResponse:
+    """An SLM installation exists as long as containers or volumes of its compose project are left.
+
+    A second install over it fails (e.g. RabbitMQ keeps the credentials of the first run in its volume), so
+    it has to be uninstalled first. The job history of the API is not enough: it is lost when the installer
+    restarts, and a failed install leaves containers and volumes behind as well.
+    """
+    project_name = _slm_compose_project_name()
+    containers = _count_docker_objects("container", project_name)
+    volumes = _count_docker_objects("volume", project_name)
+    return InstallationResponse(installed=containers > 0 or volumes > 0, containers=containers, volumes=volumes)
+
+
+def _raise_if_installation_exists() -> None:
+    try:
+        installation = _existing_installation()
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=500, detail=f"Could not check for an existing installation: {exc}") from exc
+    if installation.installed:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"SLM is already installed (compose project '{_slm_compose_project_name()}': "
+                f"{installation.containers} containers, {installation.volumes} volumes). Uninstall it first."
+            ),
+        )
 
 
 @app.on_event("startup")
@@ -311,6 +361,7 @@ def _ensure_container_hostname_mapping(hostname: str) -> None:
 @api_router.post("/install", response_model=JobResponse, status_code=201)
 async def start_install(request: JobCreateRequest) -> JobResponse:
     _raise_if_active_job_exists()
+    _raise_if_installation_exists()
 
     try:
         _ensure_container_hostname_mapping(request.slmHostname)
@@ -372,6 +423,15 @@ async def get_defaults() -> InstallDefaultsResponse:
         slmHostname=os.getenv("SLM_HOSTNAME", "").strip(),
         slmIp=os.getenv("SLM_IP", "").strip(),
     )
+
+
+@api_router.get("/installation", response_model=InstallationResponse)
+async def get_installation() -> InstallationResponse:
+    """Whether an SLM installation exists on the Docker host; the UI only offers "Install" when there is none."""
+    try:
+        return _existing_installation()
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(status_code=500, detail=f"Could not check for an existing installation: {exc}") from exc
 
 
 # The latest job, also when it has finished: after a reload the UI still shows its result and log

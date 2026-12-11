@@ -25,8 +25,9 @@ All installer backend endpoints are served under the `/api` prefix.
 - `POST /api/install`: start the installer playbook
 - `POST /api/uninstall`: start the uninstaller playbook
 - `POST /api/cancel`: request cancellation of the currently active job
-- `GET /api/job`: get the currently active job state (or `idle`)
-- `GET /api/logs`: get buffered events of the currently active job
+- `GET /api/job`: get the state of the latest job, also when it has finished (or `idle`)
+- `GET /api/logs`: get buffered events of the latest job
+- `GET /api/installation`: whether SLM is installed on the Docker host (`installed`, number of `containers` and `volumes`)
 
 `POST /api/install` expects exactly these fields:
 
@@ -51,6 +52,9 @@ SLM (containers, volumes and networks of the Compose project, leftover job conta
 images used by them). `SLM_UNINSTALL_REMOVE_IMAGES=false` in the environment of the `installer-api` container keeps the images.
 
 There are only two job types (`install`, `uninstall`), and only one job can be active at a time.
+`POST /api/install` is rejected with `409` while SLM is installed, i.e. while containers or volumes of its Compose project
+(`SLM_COMPOSE_PROJECT_NAME`, default `eclipse-slm`) exist: a second install over an existing one fails (RabbitMQ keeps
+the credentials of the first run in its volume), so uninstall first. The UI then disables "Install" and says so.
 `POST /api/cancel` always applies to the currently active job.
 The UI checks the active job on startup and resumes streaming when a job is running.
 

@@ -38,6 +38,10 @@
           <v-chip v-if="cancelRequested && isBusy" color="warning" variant="outlined">Cancellation requested</v-chip>
         </div>
 
+        <v-alert v-if="installation.installed && !isBusy" type="info" variant="tonal" class="mb-4">
+          SLM is already installed on this host. Uninstall it first to install it again.
+        </v-alert>
+
         <v-alert v-if="errorMessage" type="error" class="mb-4">
           {{ errorMessage }}
         </v-alert>
@@ -56,7 +60,7 @@
             class="installer-action-row__log-level"
           />
 
-          <v-btn color="primary" type="submit" size="large" :loading="submitting" :disabled="submitting || canceling || !canStart || isBusy">
+          <v-btn color="primary" type="submit" size="large" :loading="submitting" :disabled="submitting || canceling || !canStart || isBusy || installation.installed">
             <v-icon start>mdi-play-circle-outline</v-icon>
             Install
           </v-btn>
@@ -139,6 +143,11 @@ type JobResponse = {
   exitCode?: number | null;
   cancelRequested: boolean;
 };
+type InstallationResponse = {
+  installed: boolean;
+  containers: number;
+  volumes: number;
+};
 type JobLogsResponse = {
   logs: JobEvent[];
 };
@@ -186,6 +195,22 @@ const canceling = ref(false);
 const restoringJob = ref(false);
 const confirmUninstallDialog = ref(false);
 const confirmCancelDialog = ref(false);
+
+// An existing installation (containers or volumes of the SLM compose project) blocks "Install": a second
+// install over it fails, it has to be uninstalled first
+const installation = reactive<InstallationResponse>({ installed: false, containers: 0, volumes: 0 });
+
+async function loadInstallation() {
+  try {
+    const response = await fetch(`${getApiBaseUrl()}/api/installation`);
+    if (!response.ok) {
+      return;
+    }
+    Object.assign(installation, (await response.json()) as InstallationResponse);
+  } catch {
+    // The API rejects a second install anyway
+  }
+}
 
 const isBusy = computed(() => status.value === 'queued' || status.value === 'running');
 
@@ -303,7 +328,18 @@ async function startJob() {
     });
 
     if (!response.ok) {
-      errorMessage.value = `Failed to start installation (HTTP ${response.status})`;
+      const detail = await response
+        .json()
+        .then((body: { detail?: unknown }) => (typeof body.detail === 'string' ? body.detail : ''))
+        .catch(() => '');
+      const message = detail || `Failed to start installation (HTTP ${response.status})`;
+      if (response.status === 409) {
+        // Rejected, nothing was started (another job runs or SLM is already installed): show the last job again
+        await Promise.all([loadInstallation(), restoreLastJob()]);
+        errorMessage.value = message;
+        return;
+      }
+      errorMessage.value = message;
       status.value = 'failed';
       return;
     }
@@ -376,6 +412,13 @@ async function cancelJob() {
   }
 }
 
+// A job that ends changes whether SLM is installed (also a failed or canceled one may leave containers behind)
+watch(isBusy, (busy, wasBusy) => {
+  if (wasBusy && !busy) {
+    void loadInstallation();
+  }
+});
+
 watch(
   () => events.value.length,
   async () => {
@@ -408,6 +451,7 @@ async function loadDefaults() {
 
 onMounted(() => {
   void loadDefaults();
+  void loadInstallation();
   void restoreLastJob();
 });
 
