@@ -1,8 +1,8 @@
 # MinIO no longer ships open-source builds, so the S3 client comes from SILO, the
 # community-maintained MinIO fork (pgsty/silo). Its image bundles mcli as a static
 # binary for amd64 and arm64; install it under the name mc used by the playbooks.
-ARG SILO_IMAGE=docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z
-FROM ${SILO_IMAGE} AS silo
+# The version is in the FROM line itself (no ARG), so that Dependabot can update it.
+FROM docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z AS silo
 
 FROM ghcr.io/eclipse-slm/ansible:2.22.1
 
