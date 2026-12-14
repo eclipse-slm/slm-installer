@@ -124,13 +124,20 @@ jobs:
           key: ${{ secrets.ssh-key }}
           command_timeout: 5m
           script: |
+            # Service logs may echo request headers or credentials (e.g. Feign errors print X-API-KEY): mask them
+            mask() { sed -E 's/((x-api-key|authorization|password|secret|token)[^:=]{0,20}["]?[:=] *["]?(bearer |basic )?)[^ ,"]+/\1***/Ig'; }
+            dump() {
+              echo "::group::$1"
+              docker inspect --format '{{json .State}}' "$1"
+              docker logs --tail 300 "$1" 2>&1 | mask
+              echo "::endgroup::"
+            }
             docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
             for c in $(docker ps -a --format '{{.Names}}|{{.Status}}' \
                 | grep -v -E '\|(Up [^(]*(\(healthy\))?$|Exited \(0\))' | cut -d'|' -f1); do
-              echo "::group::$c"
-              docker inspect --format '{{json .State}}' "$c"
-              docker logs --tail 300 "$c" 2>&1
-              echo "::endgroup::"
+              dump "$c"
+              # a failed init container usually reports an error of its service: show the service too
+              if [[ "$c" == *-init-* ]] && docker inspect "${c/-init-/-}" >/dev/null 2>&1; then dump "${c/-init-/-}"; fi
             done
 
   test-staging-components:
