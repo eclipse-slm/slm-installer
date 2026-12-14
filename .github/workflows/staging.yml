@@ -113,6 +113,26 @@ jobs:
             cd ~/staging/tmp/slm-installer/tests/backend
             mvn test -Dtest=DockerStackTests
 
+      # The staging VMs are not reachable by ssh from outside: keep the logs of the broken containers in the run
+      - name: Show the logs of the containers that are not running/healthy
+        if: failure()
+        uses: appleboy/ssh-action@v1
+        with:
+          version: 1.8.6
+          host: ${{ env.STAGING_VM_IP }}
+          username: operation
+          key: ${{ secrets.ssh-key }}
+          command_timeout: 5m
+          script: |
+            docker ps -a --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}'
+            for c in $(docker ps -a --format '{{.Names}}|{{.Status}}' \
+                | grep -v -E '\|(Up [^(]*(\(healthy\))?$|Exited \(0\))' | cut -d'|' -f1); do
+              echo "::group::$c"
+              docker inspect --format '{{json .State}}' "$c"
+              docker logs --tail 300 "$c" 2>&1
+              echo "::endgroup::"
+            done
+
   test-staging-components:
     needs: [deploy-staging-environment]
     runs-on: self-hosted
