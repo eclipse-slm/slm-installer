@@ -8,7 +8,7 @@ name: Deploy to staging and test
 #     uses: eclipse-slm/slm-installer/.github/workflows/staging.yml@main
 #     with:
 #       slm-version: 1.5.0-SNAPSHOT
-#       vm-ip: 10.17.165.36
+#       vm-ip: 10.17.164.33
 #       vm-hostname: develop.staging.slm.local
 #     secrets:
 #       ssh-key: ${{ secrets.RUNNER_PRIVATE_KEY }}
