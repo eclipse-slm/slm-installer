@@ -13,6 +13,9 @@ chmod +x slm-installer.sh
 ./slm-installer.sh
 ```
 
+This installs the current development version (`main`). For a release, take the script of its tag, e.g.
+`https://raw.githubusercontent.com/eclipse-slm/slm-installer/1.5.0/slm-installer.sh`.
+
 Alternative with `wget`:
 
 ```bash
@@ -118,6 +121,17 @@ and `installer/backend/version.py` have to name the same version.
 
 Pull requests build the images and compile the system tests without pushing; a merge to `main` (or a push to a
 `release/*` branch) pushes the images.
+
+## Release
+
+The installer carries the SLM version; the release checklist of all repositories is
+[RELEASE.md of eclipse-slm/slm](https://github.com/eclipse-slm/slm/blob/develop/RELEASE.md). For the installer:
+
+- `build/set-slm-version.sh <version>` sets the version in all files (`X.Y.Z`, `X.Y.Z-rc.N` or `X.Y.Z-SNAPSHOT`); for a
+  release or RC it also lets `slm-installer.sh` download its compose file from the tag of that version.
+- A release is prepared on `release/X.Y.Z` (branched from `main`): set the version, pin the Ansible collection and all
+  roles in `installer/ansible/requirements.yml` to their tags, push (the images are built for the branch), then tag
+  `X.Y.Z-rc.N` or `X.Y.Z`. `main` keeps the next `-SNAPSHOT` version and the roles from `main`.
 
 ## Staging
 
