@@ -5,7 +5,7 @@ collections:
   - community.crypto
   - name: https://github.com/eclipse-slm/ansible-collection-slm
     type: git
-    version: main
+    version: 1.2.0
 
 roles:
   - name: molecule_generic
@@ -16,29 +16,29 @@ roles:
   - name: eclipse-slm.consul_client
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-consul-client"
     scm: git
-    version: main
+    version: 1.0.0
 
   - name: eclipse-slm.keycloak_client
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-keycloak-client"
     scm: git
-    version: main
+    version: 1.0.0
 
   - name: eclipse-slm.minio_client
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-minio-client"
     scm: git
-    version: main
+    version: 1.0.0
 
   - name: eclipse-slm.rabbitmq_client
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-rabbitmq-client"
     scm: git
-    version: main
+    version: 1.0.0
 
   - name: eclipse-slm.vault_client
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-vault-client"
     scm: git
-    version: main
+    version: 1.0.0
 
   - name: eclipse-slm.grafana
     src: "git+https://github.com/eclipse-slm/slm-ansible-role-grafana"
     scm: git
-    version: main
+    version: 1.0.0
