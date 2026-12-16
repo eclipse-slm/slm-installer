@@ -34,6 +34,7 @@ jobs:
           - config-exporter
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/docker-mirror
       - name: Build the image
         working-directory: build
         run: docker compose build --no-cache ${{ matrix.image }}
