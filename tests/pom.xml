@@ -15,7 +15,7 @@
 
     <properties>
         <!-- SLM version the tests belong to -->
-        <revision>1.5.0-rc.2</revision>
+        <revision>1.5.0-rc.3</revision>
 
         <java.version>21</java.version>
         <maven.compiler.release>${java.version}</maven.compiler.release>
