@@ -25,7 +25,7 @@
         <rest-assured.version>7.0.0</rest-assured.version>
 
         <maven.plugin.apache.compiler.version>3.16.0</maven.plugin.apache.compiler.version>
-        <maven.plugin.surefire.version>3.6.1</maven.plugin.surefire.version>
+        <maven.plugin.surefire.version>3.7.0</maven.plugin.surefire.version>
     </properties>
 
     <dependencyManagement>
