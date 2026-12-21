@@ -109,9 +109,10 @@ jobs:
           host: ${{ env.STAGING_VM_IP }}
           username: operation
           key: ${{ secrets.ssh-key }}
+          # The Maven wrapper of tests/ brings the Maven version the plugins need (the VM's own Maven may be older)
           script: |
             cd ~/staging/tmp/slm-installer/tests/backend
-            mvn test -Dtest=DockerStackTests
+            ../mvnw -B test -Dtest=DockerStackTests
 
       # The staging VMs are not reachable by ssh from outside: keep the logs of the broken containers in the run
       - name: Show the logs of the containers that are not running/healthy
