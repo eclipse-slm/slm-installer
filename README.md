@@ -146,6 +146,9 @@ cd tests
 mvn test -pl backend -Dtest=ConsulTests,KeycloakTests,VaultTests
 ```
 
+`./mvnw` instead of `mvn` uses the Maven version the build plugins need (3.9.x); the staging job runs the tests on the
+VM with it, so the Maven installed there does not matter.
+
 The tests expect an installed SLM; `TARGET_HOST` names the host (see `tests/backend/.../TestConfig.java`).
 
 ## History
