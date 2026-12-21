@@ -1,7 +1,8 @@
 # MinIO no longer ships open-source builds, so the S3 client comes from SILO, the
 # community-maintained MinIO fork (pgsty/silo). Its image bundles mcli as a static
 # binary for amd64 and arm64; install it under the name mc used by the playbooks.
-# The version is in the FROM line itself (no ARG), so that Dependabot can update it.
+# The version is in the FROM line itself (no ARG). Dependabot does not recognise the tag format, so
+# .github/workflows/silo-version.yml sets it to the version of slm-stack/silo each week.
 FROM docker.io/pgsty/silo:RELEASE.2026-11-12T00-00-00Z AS silo
 
 FROM ghcr.io/eclipse-slm/ansible:2.22.1
