@@ -157,7 +157,7 @@ type JobLogsResponse = {
   logs: JobEvent[];
 };
 
-const FIXED_SLM_VERSION = '1.5.0-rc.3';
+const FIXED_SLM_VERSION = '1.5.0-rc.4';
 
 const form = reactive({
   slmHostname: '',

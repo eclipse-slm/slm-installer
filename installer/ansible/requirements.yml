@@ -5,7 +5,7 @@ collections:
   - community.crypto
   - name: https://github.com/eclipse-slm/ansible-collection-slm
     type: git
-    version: 1.2.1
+    version: 1.2.2
 
 roles:
   - name: molecule_generic
