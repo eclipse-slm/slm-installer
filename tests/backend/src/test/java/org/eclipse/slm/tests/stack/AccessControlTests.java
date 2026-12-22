@@ -17,6 +17,10 @@ import static org.junit.jupiter.api.Assertions.*;
  * Access control between two non-admin users: owner group checks on create and the access checks of resources,
  * credentials, remote accesses and clusters. The default test user (fabos) is an admin and bypasses these checks, so
  * two non-admin users are created through platform-management (POST /users) and removed afterwards.
+ *
+ * <p>Roles: an agent, an operator (user A) and an approver share a device through a user group. The agent proposes a
+ * change request that the others may or may not decide and execute, depending on their roles. The change request is
+ * rejected at the end, nothing is deployed.
  */
 @DisplayName("Access Control")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -27,6 +31,14 @@ public class AccessControlTests {
     private static final Map<String, String> PASSWORDS = new HashMap<>();
     private static final String USER_A = "acctesta" + SUFFIX;
     private static final String USER_B = "acctestb" + SUFFIX;
+    private static final String AGENT = "acctestagent" + SUFFIX;
+    private static final String APPROVER = "acctestapprover" + SUFFIX;
+    private static final Map<String, List<String>> ROLES = Map.of(
+            USER_A, List.of("slm-operator"),
+            USER_B, List.of("slm-operator"),
+            AGENT, List.of("slm-agent"),
+            APPROVER, List.of("slm-approver"));
+    private static final String TEAM = "acctest" + SUFFIX;
 
     private static String tokenA;
     private static String tokenB;
@@ -35,6 +47,10 @@ public class AccessControlTests {
     private static String resourceOfA;
     private static final String CREDENTIAL_OF_A = UUID.randomUUID().toString();
     private static String clusterOfA;
+    private static String tokenAgent;
+    private static String tokenApprover;
+    private static String resourceOfTeam;
+    private static String changeRequest;
 
     private static RequestSpecification rm(String token) {
         return given().relaxedHTTPSValidation().auth().preemptive().oauth2(token)
@@ -46,6 +62,18 @@ public class AccessControlTests {
         return given().relaxedHTTPSValidation().auth().preemptive().oauth2(token)
                 .baseUri(TestConfig.PLATFORM_MANAGEMENT_BASE_URL).port(TestConfig.PLATFORM_MANAGEMENT_PORT)
                 .basePath(TestConfig.PLATFORM_MANAGEMENT_BASE_PATH).contentType(ContentType.JSON);
+    }
+
+    private static RequestSpecification sm(String token) {
+        return given().relaxedHTTPSValidation().auth().preemptive().oauth2(token)
+                .baseUri(TestConfig.SERVICE_MANAGEMENT_BASE_URL).port(TestConfig.SERVICE_MANAGEMENT_PORT)
+                .basePath(TestConfig.SERVICE_MANAGEMENT_BASE_PATH).contentType(ContentType.JSON);
+    }
+
+    private static List<String> realmRoles(String token) {
+        var roles = new ArrayList<String>();
+        KeycloakUtil.getClaims(token).get("realm_access").get("roles").forEach(r -> roles.add(r.asString()));
+        return roles;
     }
 
     private static String randomPassword() {
@@ -90,7 +118,7 @@ public class AccessControlTests {
         // the Keycloak request spec of TestConfig relies on it, like the other test classes
         RestAssured.useRelaxedHTTPSValidation();
         var admin = KeycloakUtil.getKeycloakAccessToken();
-        for (var username : List.of(USER_A, USER_B)) {
+        for (var username : ROLES.keySet()) {
             var password = randomPassword();
             PASSWORDS.put(username, password);
             var request = new HashMap<String, Object>();
@@ -101,8 +129,17 @@ public class AccessControlTests {
             request.put("isPasswordTemporary", false);
             request.put("email", username + "@example.org");
             request.put("isAdmin", false);
+            request.put("roles", ROLES.get(username));
             pm(admin).body(request).post("/users").then().statusCode(anyOf(is(200), is(201)));
         }
+        // Before the tokens: they contain the groups of the users
+        pm(admin).body(Map.of("name", TEAM, "description", "Access control test")).post("/user-groups")
+                .then().statusCode(anyOf(is(200), is(201)));
+        for (var username : List.of(USER_A, AGENT, APPROVER)) {
+            pm(admin).put("/user-groups/" + TEAM + "/members/" + username).then().statusCode(anyOf(is(200), is(204)));
+        }
+        tokenAgent = KeycloakUtil.getKeycloakAccessToken(AGENT, PASSWORDS.get(AGENT));
+        tokenApprover = KeycloakUtil.getKeycloakAccessToken(APPROVER, PASSWORDS.get(APPROVER));
         tokenA = KeycloakUtil.getKeycloakAccessToken(USER_A, PASSWORDS.get(USER_A));
         tokenB = KeycloakUtil.getKeycloakAccessToken(USER_B, PASSWORDS.get(USER_B));
         groupA = "/users/" + KeycloakUtil.getUserUuid(tokenA);
@@ -119,7 +156,16 @@ public class AccessControlTests {
             rm(admin).delete("/resources/" + resourceOfA);
         }
         pm(tokenA).delete("/credentials/" + CREDENTIAL_OF_A);
-        for (var username : List.of(USER_A, USER_B)) {
+        if (changeRequest != null) {
+            // refused if it is already rejected
+            sm(admin).post("/change-requests/" + changeRequest + "/withdraw");
+            sm(admin).body(List.of(changeRequest)).post("/change-requests/archive");
+        }
+        if (resourceOfTeam != null) {
+            rm(admin).delete("/resources/" + resourceOfTeam);
+        }
+        pm(admin).delete("/user-groups/" + TEAM);
+        for (var username : ROLES.keySet()) {
             pm(admin).delete("/users/" + username);
         }
     }
@@ -207,5 +253,109 @@ public class AccessControlTests {
         rm(tokenB).delete("/resources/clusters/" + clusterOfA).then().statusCode(anyOf(is(403), is(404)));
         rm(KeycloakUtil.getKeycloakAccessToken()).get("/resources/clusters").then().statusCode(200)
                 .body("id", hasItem(clusterOfA));
+    }
+
+    @Order(100)
+    @Test
+    @DisplayName("Users have exactly the roles they were created with")
+    public void usersHaveOnlyTheirRoles() {
+        var managed = List.of("slm-admin", "slm-approver", "slm-operator", "slm-agent", "slm-device");
+        var tokens = Map.of(USER_A, tokenA, USER_B, tokenB, AGENT, tokenAgent, APPROVER, tokenApprover);
+        tokens.forEach((username, token) -> {
+            var roles = realmRoles(token);
+            assertTrue(roles.containsAll(List.of("slm-user", "basyx-write")), username + ": " + roles);
+            assertEquals(ROLES.get(username), roles.stream().filter(managed::contains).toList(), username);
+        });
+    }
+
+    @Order(110)
+    @Test
+    @DisplayName("An agent proposes a change request")
+    public void agentProposesChangeRequest() {
+        List<Map<String, Object>> offerings = sm(tokenAgent).get("/services/offerings?withImage=false")
+                .then().statusCode(200).extract().jsonPath().getList("$");
+        var offering = offerings.stream()
+                .filter(o -> o.get("versions") instanceof List<?> versions && !versions.isEmpty()).findFirst();
+        Assumptions.assumeTrue(offering.isPresent(), "no service offering with a version");
+        var version = (Map<?, ?>) ((List<?>) offering.get().get("versions")).get(0);
+
+        resourceOfTeam = rm(tokenA).body(resourceRequest("access-test-team-" + SUFFIX, "192.0.2.12", "/userGroups/" + TEAM))
+                .post("/resources").then().statusCode(201).extract().body().asString().replace("\"", "");
+
+        var request = new HashMap<String, Object>();
+        request.put("title", "Access control test " + SUFFIX);
+        request.put("action", "DEPLOY");
+        request.put("targetResourceId", resourceOfTeam);
+        request.put("deploymentCapabilityServiceId", UUID.randomUUID().toString());
+        request.put("serviceOfferingId", offering.get().get("id"));
+        request.put("toVersionId", version.get("id"));
+        request.put("riskClass", 1);
+        changeRequest = sm(tokenAgent).body(request).post("/change-requests").then().statusCode(201)
+                .body("state", is("SUBMITTED")).body("requester.type", is("AGENT")).extract().path("id");
+
+        // Emergency changes skip the approval: administrators only
+        for (var token : List.of(tokenAgent, tokenA, tokenApprover)) {
+            sm(token).body(request).post("/change-requests/emergency").then().statusCode(403);
+        }
+    }
+
+    @Order(120)
+    @Test
+    @DisplayName("An agent neither decides nor executes a change request")
+    public void agentCannotDecideOrExecute() {
+        Assumptions.assumeTrue(changeRequest != null, "no change request");
+        for (var operation : List.of("approve", "reject", "execute")) {
+            sm(tokenAgent).post("/change-requests/" + changeRequest + "/" + operation).then().statusCode(403);
+        }
+    }
+
+    @Order(130)
+    @Test
+    @DisplayName("An operator executes but does not approve, an approver approves but does not execute")
+    public void operatorAndApproverHaveDifferentRights() {
+        Assumptions.assumeTrue(changeRequest != null, "no change request");
+        var path = "/change-requests/" + changeRequest;
+        sm(tokenA).post(path + "/approve").then().statusCode(403);
+        // The operator may execute, but the change request is not approved
+        sm(tokenA).post(path + "/execute").then().statusCode(409);
+        sm(tokenApprover).post(path + "/execute").then().statusCode(403);
+        // Users without access to the device do not see the change request
+        sm(tokenB).get(path).then().statusCode(404);
+
+        sm(tokenApprover).body(Map.of("comment", "Access control test")).post(path + "/reject")
+                .then().statusCode(200).body("state", is("REJECTED"));
+    }
+
+    @Order(140)
+    @Test
+    @DisplayName("Only administrators change the roles of users")
+    public void onlyAdministratorsChangeRoles() {
+        var admin = KeycloakUtil.getKeycloakAccessToken();
+        var body = Map.of("roles", List.of("slm-operator", "slm-approver"));
+        for (var token : List.of(tokenA, tokenAgent, tokenApprover)) {
+            pm(token).body(body).put("/users/" + USER_B + "/roles").then().statusCode(403);
+        }
+        pm(admin).body(body).put("/users/" + USER_B + "/roles").then().statusCode(200)
+                .body("$", containsInAnyOrder("slm-operator", "slm-approver"));
+        assertTrue(realmRoles(KeycloakUtil.getKeycloakAccessToken(USER_B, PASSWORDS.get(USER_B)))
+                .contains("slm-approver"));
+
+        pm(admin).body(Map.of("roles", List.of())).put("/users/" + USER_B + "/roles").then().statusCode(200)
+                .body("$", empty());
+        var rolesAfterwards = realmRoles(KeycloakUtil.getKeycloakAccessToken(USER_B, PASSWORDS.get(USER_B)));
+        assertFalse(rolesAfterwards.contains("slm-operator"), "roles " + rolesAfterwards);
+    }
+
+    @Order(150)
+    @Test
+    @DisplayName("Roles that exclude each other, internal roles and the own admin role are refused")
+    public void invalidRoleChangesAreRefused() {
+        var admin = KeycloakUtil.getKeycloakAccessToken();
+        for (var roles : List.of(List.of("slm-agent", "slm-approver"), List.of("slm-device", "slm-admin"),
+                List.of("slm-system"))) {
+            pm(admin).body(Map.of("roles", roles)).put("/users/" + USER_B + "/roles").then().statusCode(400);
+        }
+        pm(admin).body(Map.of("roles", List.of("slm-operator")))
+                .put("/users/" + TestConfig.KEYCLOAK_USERNAME + "/roles").then().statusCode(409);
     }
 }
