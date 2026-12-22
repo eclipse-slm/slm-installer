@@ -6,7 +6,7 @@ import os
 # Overridden at build time by the SLM_VERSION build arg (see backend/Dockerfile)
 # and at runtime by INSTALLER_FIXED_SLM_VERSION, so the version used by the
 # playbooks always matches the image tag the installer was launched with.
-DEFAULT_SLM_VERSION = "1.5.0-rc.5"
+DEFAULT_SLM_VERSION = "1.5.0-rc.6"
 
 
 def slm_version() -> str:
