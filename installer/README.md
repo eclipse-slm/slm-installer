@@ -41,7 +41,7 @@ All installer backend endpoints are served under the `/api` prefix.
 
 The API always executes the fixed installer playbook `main.yml` from `/ansible/installer/src`.
 `SLM_HOSTNAME` and `SLM_IP` come from the request payload.
-`SLM_VERSION` is fixed to `1.5.0-rc.4` and is not user-configurable in the UI/API flow.
+`SLM_VERSION` is fixed to `1.5.0-rc.5` and is not user-configurable in the UI/API flow.
 `logLevel` maps to Ansible verbosity flags as follows: `standard -> -v`, `detailed -> -vv`, `debug -> -vvv`, `trace -> -vvvv`.
 
 `POST /api/uninstall` expects the same `logLevel` field and runs the uninstaller playbook `INSTALLER_UNINSTALL_PLAYBOOK` in
@@ -118,7 +118,7 @@ Environment variables used by backend/runner:
 - `INSTALLER_ENV_FILE` (default: `/env/env.yml`)
 - `INSTALLER_RUNNER_MODE` (`subprocess` or `ansible-runner`)
 - `ANSIBLE_PLAYBOOK_BIN` (default: `ansible-playbook`)
-- `INSTALLER_FIXED_SLM_VERSION` (default: `1.5.0-rc.4`)
+- `INSTALLER_FIXED_SLM_VERSION` (default: `1.5.0-rc.5`)
 - `INSTALLER_API_HOST` (default: `0.0.0.0`)
 - `INSTALLER_API_PORT` (default: `8080`)
 
