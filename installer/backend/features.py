@@ -44,6 +44,7 @@ class Setting(_Model):
     default: str = ""
     required: bool = False
     options: list[Option] = []
+    pattern: str = ""
     env: list[str] = []
     path: Optional[str] = None
 
@@ -237,6 +238,8 @@ def _invalid_value(setting: Setting, value: str) -> str:
         return f"{setting.label}: unknown choice."
     if setting.type == "switch" and value not in {"true", "false"}:
         return f"{setting.label}: must be true or false."
+    if setting.pattern and not re.fullmatch(setting.pattern, value):
+        return f"{setting.label}: invalid value. {setting.hint}".rstrip()
     return ""
 
 
