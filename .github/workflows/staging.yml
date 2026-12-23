@@ -145,7 +145,7 @@ jobs:
     needs: [deploy-staging-environment]
     runs-on: self-hosted
     container:
-      image: maven:3.9-eclipse-temurin-21-noble
+      image: maven:3.9-eclipse-temurin-25-noble
       volumes:
         - /tmp/.m2:/root/.m2
       options: "--add-host=${{ inputs.vm-hostname }}:${{ inputs.vm-ip }}"
