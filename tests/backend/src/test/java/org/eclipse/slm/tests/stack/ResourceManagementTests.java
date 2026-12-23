@@ -60,6 +60,29 @@ public class ResourceManagementTests {
             .then().assertThat() .statusCode(200);
     }
 
+    // The device list of the UI reads these two endpoints. An image of the resource management without them (an outdated
+    // build next to a newer UI) answers 400 ("Invalid UUID string: query"), because /resources/{id} takes the path.
+    @Order(35)
+    @Test
+    @DisplayName("Query resources (page of the device list)")
+    public void queryResources() {
+        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        .get("/resources/query")
+            .then().assertThat().statusCode(200)
+            .body("items", notNullValue())
+            .body("total", greaterThanOrEqualTo(0));
+    }
+
+    @Order(36)
+    @Test
+    @DisplayName("Get resource summary (counters of the device list)")
+    public void getResourceSummary() {
+        given().auth().preemptive().oauth2(KeycloakUtil.getKeycloakAccessToken())
+        .get("/resources/summary")
+            .then().assertThat().statusCode(200)
+            .body("total", greaterThanOrEqualTo(0));
+    }
+
     @Order(40)
     @ParameterizedTest
     @MethodSource("getTestResources")
