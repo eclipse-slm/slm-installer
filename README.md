@@ -49,6 +49,9 @@ interfaces. Do this only in a trusted network and stop the installer afterwards:
 INSTALLER_UI_BIND_ADDRESS=0.0.0.0 INSTALLER_UI_PORT=6060 ./slm-installer.sh --mode ui
 ```
 
+The UI answers when it is opened via `localhost`, an IP address or the SLM hostname (`SLM_HOSTNAME`). For any other host
+name start it with `INSTALLER_UI_ALLOWED_HOSTS=<name>[,<name>]`.
+
 The installer is not needed once SLM is installed. After a successful installation the UI offers to stop it; the
 `Stop Installer` action in the top-right app bar does the same at any time. Stopping removes the installer containers,
 and with them the log of the installation. Start the UI again (`--mode ui`) to uninstall SLM.

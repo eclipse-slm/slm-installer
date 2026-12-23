@@ -8,6 +8,8 @@ services:
       INSTALL_DIRECTORY: ${INSTALL_DIRECTORY:-/opt/eclipse-slm}
       SLM_HOSTNAME: ${SLM_HOSTNAME:-}
       SLM_IP: ${SLM_IP:-}
+      # Further host names the UI is opened with (comma separated); localhost, IPs and SLM_HOSTNAME always work
+      INSTALLER_UI_ALLOWED_HOSTS: ${INSTALLER_UI_ALLOWED_HOSTS:-}
       # Set to "false" to keep the Docker images of SLM on uninstall (e.g. for a fast reinstall)
       SLM_UNINSTALL_REMOVE_IMAGES: ${SLM_UNINSTALL_REMOVE_IMAGES:-true}
       SLM_VERSION: ${SLM_VERSION}
