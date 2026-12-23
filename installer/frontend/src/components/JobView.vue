@@ -49,6 +49,7 @@ const props = defineProps<{
   events: JobEvent[];
   connectionLost: boolean;
   lastPhase: string;
+  installDirectory: string;
 }>();
 defineEmits<{ reconnect: [] }>();
 
@@ -81,7 +82,7 @@ const title = computed(() => {
 const lead = computed(() => {
   if (busy.value) return `You can close this page, the ${installing.value ? 'installation' : 'uninstallation'} continues.`;
   if (props.status === 'successful') {
-    return installing.value ? 'You can sign in now, the last services may need another minute. The installer is not needed any more.' : 'You can install it again now.';
+    return installing.value ? 'You can sign in now, the last services may need another minute. The installer is not needed any more.' : `You can install it again now. The old settings with their passwords are still in ${props.installDirectory}/env.yml.`;
   }
   return installing.value
     ? 'Parts of SLM may be left on this host. Uninstall them before you try again; your entries are kept while this page is open.'

@@ -44,6 +44,7 @@
             :events="events"
             :connection-lost="connectionLost"
             :last-phase="catalog!.lastPhase"
+            :install-directory="defaults.installDirectory"
             @reconnect="reconnect"
           />
           <KeycloakPassword
