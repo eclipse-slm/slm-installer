@@ -56,7 +56,12 @@ export function initialChoice(catalog: Catalog): Choice {
   return {
     slmHostname: '',
     slmIp: '',
-    features: Object.fromEntries(catalog.features.map((feature) => [feature.id, feature.required || feature.default])),
+    features: catalog.features
+      .filter((feature) => feature.required || feature.default)
+      .reduce(
+        (selected, { id }) => select(catalog, selected, id, true),
+        Object.fromEntries(catalog.features.map(({ id }): [string, boolean] => [id, false]))
+      ),
     settings: Object.fromEntries(settings.map((setting) => [setting.id, setting.default])),
     username: 'admin',
     password: '',

@@ -44,9 +44,14 @@
             :events="events"
             :connection-lost="connectionLost"
             :last-phase="catalog!.lastPhase"
-            :keycloak-password="generatedPassword"
-            :install-directory="defaults.installDirectory"
             @reconnect="reconnect"
+          />
+          <KeycloakPassword
+            v-if="job.operation === 'install' && job.status === 'successful'"
+            :password="generatedPassword"
+            :available="installation.generatedPasswordAvailable"
+            :install-directory="defaults.installDirectory"
+            @show="showPassword"
           />
           <div class="actions">
             <template v-if="busy">
@@ -83,6 +88,12 @@
             </dl>
             <v-alert type="warning">Uninstalling deletes all data of SLM on this host. Devices keep their services.</v-alert>
           </v-card>
+          <KeycloakPassword
+            :password="generatedPassword"
+            :available="installation.generatedPasswordAvailable"
+            :install-directory="defaults.installDirectory"
+            @show="showPassword"
+          />
           <div class="actions">
             <v-btn variant="outlined" color="error" @click="dialog = 'uninstall'">Uninstall</v-btn>
             <div class="actions__end">
@@ -126,6 +137,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import logo from './assets/fabos_logo.png';
 import ConfirmDialog from './components/ConfirmDialog.vue';
 import JobView from './components/JobView.vue';
+import KeycloakPassword from './components/KeycloakPassword.vue';
 import WizardStep from './components/WizardStep.vue';
 import { ApiError, useInstaller } from './composables/useInstaller';
 import { CHECK_STEP, STEPS, type Choice, type Errors, errorsOfStep, initialChoice, installRequest, stepOfField } from './wizard';
@@ -238,6 +250,7 @@ async function confirm() {
   try {
     if (action === 'cancel') await cancel();
     if (action === 'uninstall') {
+      generatedPassword.value = '';
       await uninstall(choice.value.logLevel);
       jobShown.value = true;
     }
@@ -259,13 +272,18 @@ function leaveJob() {
   go(Object.keys(errorsOfStep(0, catalog.value!, choice.value)).length ? 0 : step.value);
 }
 
-watch(() => job.status, async (status, before) => {
-  if (status !== 'successful' || job.operation !== 'install' || before !== 'running') return;
+async function showPassword() {
   try {
     generatedPassword.value = await takeGeneratedPassword();
-  } catch {
-    // Not reachable or already taken: env.yml on the host has it
+    installation.generatedPasswordAvailable = false;
+  } catch (error) {
+    report(error);
   }
+}
+
+// The person who follows the installation sees the password at once
+watch(() => job.status, (status, before) => {
+  if (status === 'successful' && job.operation === 'install' && before === 'running') void showPassword();
 });
 
 // Entries of the wizard would be lost

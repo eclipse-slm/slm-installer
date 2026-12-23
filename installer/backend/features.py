@@ -177,6 +177,14 @@ def _given(setting: Setting) -> str:
     return next((value for name in setting.env if (value := os.getenv(name, "").strip())), "")
 
 
+def _preselected(feature: Feature) -> bool:
+    """Whether a feature is selected at the start: as its variables are set in the container, otherwise its default."""
+    given = {name: os.getenv(name, "").strip().lower() for name in feature.on.env}
+    if not any(given.values()):
+        return feature.default
+    return all(given[name] == value.lower() for name, value in feature.on.env.items())
+
+
 def _describe_setting(setting: Setting) -> Dict[str, Any]:
     given = _given(setting)
     secret = setting.type == MASK_TYPE
@@ -197,8 +205,9 @@ def describe_catalog(catalog: Catalog) -> Dict[str, Any]:
         "features": [
             {
                 **feature.model_dump(
-                    include={"id", "group", "name", "description", "default", "required", "requires", "uses"}
+                    include={"id", "group", "name", "description", "required", "requires", "uses"}
                 ),
+                "default": _preselected(feature),
                 "settings": [_describe_setting(setting) for setting in feature.settings],
             }
             for feature in catalog.features
@@ -248,7 +257,7 @@ def resolve(catalog: Catalog, selection: Selection) -> Resolved:
     features = {feature.id: feature for feature in catalog.features}
     errors = {name: f"Unknown feature '{name}'." for name in selection.features if name not in features}
     selected = [
-        feature for feature in catalog.features if feature.required or selection.features.get(feature.id, feature.default)
+        feature for feature in catalog.features if feature.required or selection.features.get(feature.id, _preselected(feature))
     ]
     selected_ids = {feature.id for feature in selected}
     for feature in selected:

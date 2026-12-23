@@ -25,6 +25,7 @@ features:
     name: Documentation
     description: The documentation of this version, available offline from the menu of SLM.
     default: true
+    "on": { vars: { DOCS: { ENABLED: true } } }
     "off": { vars: { DOCS: { ENABLED: false } } }
 
   - id: grafana
@@ -32,6 +33,7 @@ features:
     name: Dashboards (Grafana)
     description: Charts and logs of the installation and the devices.
     default: true
+    "on": { vars: { GRAFANA: { ENABLED: true } } }
     "off": { vars: { GRAFANA: { ENABLED: false } } }
 
   - id: irs
@@ -39,6 +41,7 @@ features:
     name: Information receiving service
     description: Fetches nameplates and documents of devices from AAS servers of the manufacturers.
     default: true
+    "on": { vars: { IRS: { ENABLED: true } } }
     "off": { vars: { IRS: { ENABLED: false } } }
 
   - id: catalog

@@ -1,4 +1,5 @@
 import { createVuetify } from 'vuetify';
+import { en } from 'vuetify/locale';
 import { aliases, mdi } from 'vuetify/iconsets/mdi';
 
 // Colours and component defaults of the SLM UI (ui/src/customization/theme.ts and ui/src/app/vuetifyOptions.ts there)
@@ -55,6 +56,8 @@ const dark = {
 const FIELD = { variant: 'outlined', density: 'comfortable', color: 'secondary' } as const;
 
 export default createVuetify({
+  // The only icon with a function inside a field shows or hides a password
+  locale: { messages: { en: { ...en, input: { ...en.input, appendAction: 'Show or hide: {0}' } } } },
   // "system": light or dark as set in the operating system
   theme: { defaultTheme: 'system', themes: { light, dark } },
   defaults: {

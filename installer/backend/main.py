@@ -120,6 +120,8 @@ class InstallationResponse(BaseModel):
     volumes: int
     slmHostname: str = ""
     slmVersion: str = ""
+    # The generated password of the Keycloak administration was not fetched yet
+    generatedPasswordAvailable: bool = False
 
 
 class InstallerStopResponse(BaseModel):
@@ -189,6 +191,11 @@ def _installed_address() -> Dict[str, str]:
     }
 
 
+def _last_install_succeeded() -> bool:
+    record = job_manager.get_latest_job()
+    return bool(record and record.operation == "install" and record.status == "successful")
+
+
 def _existing_installation() -> InstallationResponse:
     """An SLM installation exists as long as containers or volumes of its compose project are left.
 
@@ -200,7 +207,11 @@ def _existing_installation() -> InstallationResponse:
     containers = _count_docker_objects("container", project_name)
     volumes = _count_docker_objects("volume", project_name)
     return InstallationResponse(
-        installed=containers > 0 or volumes > 0, containers=containers, volumes=volumes, **_installed_address()
+        installed=containers > 0 or volumes > 0,
+        containers=containers,
+        volumes=volumes,
+        generatedPasswordAvailable=_last_install_succeeded() and bool(app.state.generated_keycloak_password),
+        **_installed_address(),
     )
 
 
@@ -511,8 +522,7 @@ async def get_features() -> Dict[str, Any]:
 @api_router.post("/generated-password", response_model=GeneratedPasswordResponse)
 async def take_generated_password() -> GeneratedPasswordResponse:
     """The generated password of the Keycloak administration, once, after a successful installation."""
-    record = job_manager.get_latest_job()
-    if not record or record.operation != "install" or record.status != "successful":
+    if not _last_install_succeeded():
         raise HTTPException(status_code=409, detail="No finished installation")
     password, app.state.generated_keycloak_password = app.state.generated_keycloak_password, ""
     return GeneratedPasswordResponse(keycloakPassword=password)

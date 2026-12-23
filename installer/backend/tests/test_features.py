@@ -10,6 +10,8 @@ from fastapi.testclient import TestClient
 from backend import main
 from backend.features import (
     Catalog,
+    Change,
+    Feature,
     InvalidSelection,
     Selection,
     describe_catalog,
@@ -236,4 +238,41 @@ def test_installation_shows_the_address_but_no_secret(client, monkeypatch, tmp_p
         "volumes": 0,
         "slmHostname": "slm.example",
         "slmVersion": "1.6.0",
+        "generatedPasswordAvailable": False,
     }
+
+
+def test_unknown_field_of_a_selection_is_rejected(client):
+    response = client.post(
+        "/api/install",
+        json={
+            "slmHostname": "slm.example.com",
+            "slmIp": "10.0.0.5",
+            "logLevel": "standard",
+            "selection": {"username": "admin", "password": "secret"},
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_switches_start_as_the_installer_was_started(monkeypatch):
+    feature = Feature(id="f", group="g", name="F", on=Change(env={"SW_A": "true", "SW_B": "true"}))
+    catalog = Catalog(features=[feature])
+
+    def preselected():
+        return describe_catalog(catalog)["features"][0]["default"]
+
+    assert preselected() is False
+    monkeypatch.setenv("SW_A", "true")
+    monkeypatch.setenv("SW_B", "false")
+    assert preselected() is False
+    monkeypatch.setenv("SW_B", "True")
+    assert preselected() is True
+
+
+def test_installation_tells_whether_the_generated_password_is_still_available(client, monkeypatch):
+    assert client.get("/api/installation").json()["generatedPasswordAvailable"] is False
+    install(client, monkeypatch, selection={})
+    assert client.get("/api/installation").json()["generatedPasswordAvailable"] is True
+    client.post("/api/generated-password")
+    assert client.get("/api/installation").json()["generatedPasswordAvailable"] is False

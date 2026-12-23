@@ -29,7 +29,7 @@ async function request<T>(path: string, body?: unknown, method = body === undefi
 export function useInstaller() {
   const catalog = shallowRef<Catalog>();
   const defaults = reactive({ slmHostname: '', slmIp: '', version: '', installDirectory: '' });
-  const installation = reactive({ installed: false, slmHostname: '', slmVersion: '' });
+  const installation = reactive({ installed: false, slmHostname: '', slmVersion: '', generatedPasswordAvailable: false });
   const job = reactive<Job>({ operation: 'none', status: 'idle', cancelRequested: false });
   const events = ref<JobEvent[]>([]);
   const connectionLost = ref(false);
@@ -44,11 +44,13 @@ export function useInstaller() {
   function follow() {
     events.value = [];
     connectionLost.value = false;
+    // The stream starts with the whole log. The status of a job that has ended is known, its old changes do not count
+    const ended = !busy.value;
     connect(
       (event) => {
         events.value.push(event);
         const { newStatus, cancelRequested } = event.raw ?? {};
-        if (event.type !== 'status') return;
+        if (event.type !== 'status' || ended) return;
         if (typeof cancelRequested === 'boolean') job.cancelRequested = cancelRequested;
         if (typeof newStatus === 'string') {
           job.status = newStatus as JobStatus;
@@ -72,7 +74,6 @@ export function useInstaller() {
     catalog.value = features;
     Object.assign(defaults, values);
     Object.assign(job, last);
-    // The stream replays the whole log of the last job, also when it has ended
     if (last.status !== 'idle') follow();
   }
 

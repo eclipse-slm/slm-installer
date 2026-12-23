@@ -35,11 +35,6 @@
       v-for="(event, index) in events" :key="index" :class="{ error: event.level === 'error' || /^(fatal|failed|error)\b/i.test(event.message) }">{{ event.message }}
 </span></pre>
   </v-card>
-
-  <v-alert v-if="keycloakPassword" type="warning" class="mb-4">
-    Password of the Keycloak administration (user admin): <b class="mono">{{ keycloakPassword }}</b><br />
-    Note it down, it is shown only once. Administrators of this host also find it in <span class="mono">{{ installDirectory }}/env.yml</span>.
-  </v-alert>
 </template>
 
 <script setup lang="ts">
@@ -54,8 +49,6 @@ const props = defineProps<{
   events: JobEvent[];
   connectionLost: boolean;
   lastPhase: string;
-  keycloakPassword: string;
-  installDirectory: string;
 }>();
 defineEmits<{ reconnect: [] }>();
 

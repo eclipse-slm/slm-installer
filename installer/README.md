@@ -43,14 +43,13 @@ All installer backend endpoints are served under the `/api` prefix.
   "selection": {
     "features": { "docs": true, "grafana": false },
     "settings": {},
-    "username": "admin",
-    "password": "...",
+    "admin": { "username": "admin", "password": "..." },
     "keycloakPassword": ""
   }
 }
 ```
 
-An invalid selection is rejected with `422` and `{"detail": {"<field>": "<reason>"}}`.
+Without `admin` the default account of the collection is created. An invalid selection is rejected with `422` and `{"detail": {"<field>": "<reason>"}}`.
 
 ### Features and settings
 
