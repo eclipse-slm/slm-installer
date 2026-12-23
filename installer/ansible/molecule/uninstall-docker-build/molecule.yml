@@ -36,7 +36,7 @@ ansible:
     # ROLE-SPECIFIC:
     SLM_HOSTNAME: myhost.local
     SLM_IP: 172.17.0.1
-    SLM_VERSION: 1.5.0-rc.8
+    SLM_VERSION: 1.5.0-rc.9
     INSTALL_DIRECTORY: /opt/eclipse-slm
 
   executor:
