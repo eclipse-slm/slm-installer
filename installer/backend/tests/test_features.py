@@ -156,8 +156,43 @@ def test_files_in_the_features_directory_extend_the_catalog(tmp_path: Path, monk
     catalog = load_catalog()
 
     assert catalog.variant == "Special"
-    assert [feature.id for feature in catalog.features] == ["docs", "grafana", "irs", "catalog", "extra"]
+    assert [feature.id for feature in catalog.features] == ["docs", "grafana", "irs", "catalog", "driver-tcpip", "extra"]
     assert catalog.features[0].name == "Other"
+
+
+def test_tcpip_driver_is_added_to_the_drivers_of_the_override_file(tmp_path: Path):
+    (tmp_path / "env.override.yml").write_text(
+        "RESOURCE_MANAGEMENT: {DRIVERS: {ENABLED: true, COMPOSE_DEFINITION: {services: {other: {image: other}}}}}\n"
+    )
+    targets = "192.168.1.0/24, 10.0.0.5"
+    resolved = resolve(load_catalog(), Selection(features={"driver-tcpip": True}, settings={"tcpipScanTargets": targets}))
+
+    drivers = load((Path(write_env_directory(resolved.vars, str(tmp_path))) / "env.override.yml").read_text())[
+        "RESOURCE_MANAGEMENT"
+    ]["DRIVERS"]
+
+    assert drivers["ENABLED"] is True
+    services = drivers["COMPOSE_DEFINITION"]["services"]
+    assert services["other"] == {"image": "other"}
+    assert services["driver-tcpip"]["environment"] == {
+        "GRPC_SERVER_ENDPOINT_ADDRESS": "driver-tcpip",
+        "GRPC_REGISTRY_ADDRESS": "driver-registry:50051",
+        "SCAN_TARGETS": targets,
+    }
+
+
+def test_drivers_stay_as_configured_without_the_tcpip_driver():
+    assert "RESOURCE_MANAGEMENT" not in resolve(load_catalog(), Selection()).vars
+
+
+@pytest.mark.parametrize(
+    "targets", ["", "192.168.1.0/33", "10.0.0.0/8", "192.168.1.256", "192.168.1", "plant-1", "fd00::/64", "10.0.0.1 10.0.0.2"]
+)
+def test_networks_the_tcpip_driver_cannot_scan_are_rejected(targets):
+    with pytest.raises(InvalidSelection) as error:
+        resolve(load_catalog(), Selection(features={"driver-tcpip": True}, settings={"tcpipScanTargets": targets}))
+
+    assert set(error.value.errors) == {"tcpipScanTargets"}
 
 
 @pytest.fixture

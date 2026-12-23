@@ -13,6 +13,7 @@
 # block: settings that several features share (id, name, description, settings)
 # setting:
 #   id, label, hint, type (text, password, url, select, switch), default, required, options (value, label)
+#   pattern     regular expression the whole value has to match; the hint is shown if it does not
 #   env         names of the environment variables that get the value, or
 #   path        key in env.override.yml, levels separated by a dot
 variant: Open Source
@@ -57,3 +58,34 @@ features:
         default: https://github.com/eclipse-slm/slm-service-catalog-content.git
         required: true
         path: SERVICE_MANAGEMENT.INITIALIZATION_GIT_REPOS
+
+  # No "off": it would switch off drivers configured in env.override.yml
+  - id: driver-tcpip
+    group: Device discovery
+    name: TCP/IP driver
+    description: Finds devices in the given networks by opening TCP connections. Scan only networks you are allowed to scan.
+    default: false
+    "on":
+      vars:
+        RESOURCE_MANAGEMENT:
+          DRIVERS:
+            ENABLED: true
+            COMPOSE_DEFINITION:
+              services:
+                driver-tcpip:
+                  image: ghcr.io/eclipse-slm/driver-tcpip:1.0.0
+                  restart: unless-stopped
+                  networks:
+                    eclipse-slm_default:
+                      aliases: [driver-tcpip]
+                  environment:
+                    GRPC_SERVER_ENDPOINT_ADDRESS: driver-tcpip
+                    GRPC_REGISTRY_ADDRESS: driver-registry:50051
+    settings:
+      - id: tcpipScanTargets
+        label: Networks to scan
+        hint: IPv4 networks (/16 or smaller) or addresses, comma separated, e.g. 192.168.1.0/24
+        required: true
+        # The driver does not start with anything else
+        pattern: '((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(/(1[6-9]|2\d|3[0-2]))?(\s*,\s*|$))+'
+        path: RESOURCE_MANAGEMENT.DRIVERS.COMPOSE_DEFINITION.services.driver-tcpip.environment.SCAN_TARGETS
