@@ -59,7 +59,11 @@ export function useJobStream(apiBaseUrl: string | (() => string)) {
 
     ws.onclose = () => {
       connected.value = false;
-      socket.value = null;
+      // Not closed by disconnect(): the server or a proxy ended the connection
+      if (socket.value === ws) {
+        socket.value = null;
+        onError('WebSocket connection was closed.');
+      }
     };
   }
 

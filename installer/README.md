@@ -27,17 +27,38 @@ All installer backend endpoints are served under the `/api` prefix.
 - `POST /api/cancel`: request cancellation of the currently active job
 - `GET /api/job`: get the state of the latest job, also when it has finished (or `idle`)
 - `GET /api/logs`: get buffered events of the latest job
-- `GET /api/installation`: whether SLM is installed on the Docker host (`installed`, number of `containers` and `volumes`)
+- `GET /api/installation`: whether SLM is installed on the Docker host (`installed`, number of `containers` and `volumes`,
+  its host name and version if they are known)
+- `GET /api/defaults`: values the form starts with, version and installation directory
+- `GET /api/features`: features and settings the user can choose
+- `POST /api/generated-password`: the generated Keycloak password, once after a successful installation
 
-`POST /api/install` expects exactly these fields:
+`POST /api/install` expects these fields; `selection` is optional (without it the defaults are installed):
 
 ```json
 {
   "slmHostname": "myhost.local",
   "slmIp": "172.17.0.1",
-  "logLevel": "standard"
+  "logLevel": "standard",
+  "selection": {
+    "features": { "docs": true, "grafana": false },
+    "settings": {},
+    "admin": { "username": "admin", "password": "..." },
+    "keycloakPassword": ""
+  }
 }
 ```
+
+Without `admin` the default account of the collection is created. An invalid selection is rejected with `422` and `{"detail": {"<field>": "<reason>"}}`.
+
+### Features and settings
+
+`backend/features.yml` lists what the UI offers; its header describes the format. A feature sets values of the role `env`
+of the collection (`vars`) or environment variables (`env`) of the playbook, for on and for off. An image built on
+`installer-api` adds features with files in `/env/features.d/*.yml` (`INSTALLER_FEATURES_DIR`).
+
+The selection is written over `env.override.yml` in a temporary copy of the directory `/env` that only this job reads and
+that is deleted afterwards. Text of the user is marked as `!unsafe`, so that Ansible does not evaluate it.
 
 The API always executes the fixed installer playbook `main.yml` from `/ansible/installer/src`.
 `SLM_HOSTNAME` and `SLM_IP` come from the request payload.
@@ -101,7 +122,9 @@ For API-triggered jobs, install and uninstall playbook paths are intentionally f
 - `backend/runner.py`
 - `backend/Dockerfile`
 - `backend/entrypoint-api.sh`
-- `frontend/src/components/PlaybookRunner.vue`
+- `backend/features.py`, `backend/features.yml`
+- `frontend/src/App.vue`, `frontend/src/wizard.ts`
+- `frontend/src/composables/useInstaller.ts`
 - `frontend/src/composables/useJobStream.ts`
 - `ansible/installer/docker-compose.yml`
 
@@ -119,6 +142,8 @@ Environment variables used by backend/runner:
 - `INSTALLER_RUNNER_MODE` (`subprocess` or `ansible-runner`)
 - `ANSIBLE_PLAYBOOK_BIN` (default: `ansible-playbook`)
 - `INSTALLER_FIXED_SLM_VERSION` (default: `1.6.0-SNAPSHOT`)
+- `INSTALLER_DISPLAY_VERSION` (default: the SLM version), version the UI shows
+- `INSTALLER_FEATURES_DIR` (default: `/env/features.d`)
 - `INSTALLER_API_HOST` (default: `0.0.0.0`)
 - `INSTALLER_API_PORT` (default: `8080`)
 

@@ -1,0 +1,196 @@
+// Look of the installer: same surfaces, type and spacing as the SLM UI. Colours always come from the theme.
+
+@function c($name) {
+  @return rgb(var(--v-theme-#{$name}));
+}
+
+html { overflow-y: auto; }
+
+body,
+.v-application,
+.v-overlay-container { font-family: 'Geist Variable', system-ui, sans-serif; }
+
+.v-application { font-size: 15px; line-height: 1.5; }
+
+.v-btn { letter-spacing: normal; text-transform: none; font-weight: 600; }
+
+.v-card { border-color: c(line); }
+
+.v-messages { letter-spacing: normal; }
+
+:focus-visible { outline: 2px solid c(accent); outline-offset: 2px; }
+
+.v-field :focus-visible,
+.v-selection-control :focus-visible { outline: none; }
+
+.mono,
+pre { font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 13px; }
+
+.layout { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 100vh; }
+
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 22px 16px;
+  background: c(navigation);
+  color: #fff;
+
+  img { height: 26px; align-self: flex-start; margin: 0 0 4px 8px; }
+
+  > p { margin: 0 0 18px 8px; color: #a9cbdd; font-size: 13px; }
+
+  > footer { margin-top: auto; padding: 8px; color: #a9cbdd; font-size: 13px; }
+
+  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #cfe2ec;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:disabled { cursor: default; }
+
+  i {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border: 1.5px solid #6fa3bd;
+    border-radius: 50%;
+    font-size: 13px;
+    font-style: normal;
+  }
+
+  &--current { background: rgb(255 255 255 / 14%); color: #fff; font-weight: 600; }
+
+  &--current i { background: #fff; border-color: #fff; color: #004263; }
+
+  &--done i { background: #00a0e3; border-color: #00a0e3; color: #00212f; }
+}
+
+.content {
+  width: 100%;
+  max-width: 980px;
+  padding: 34px clamp(16px, 4vw, 56px) 40px;
+
+  h1 { margin: 0 0 6px; color: c(heading); font-size: 27px; font-weight: 600; line-height: 1.2; }
+
+  h2 { margin: 0; color: c(heading); font-size: 17px; font-weight: 600; }
+
+  .lead { max-width: 62ch; margin: 0 0 24px; color: c(muted); }
+
+  .v-card { padding: 20px; margin-bottom: 16px; }
+}
+
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; margin-top: 16px; }
+
+.muted { color: c(muted); }
+
+.content .group { margin: 22px 0 8px; color: c(muted); font-size: 13px; }
+
+.content .feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 16px;
+  padding: 12px 18px;
+  margin-bottom: 8px;
+  cursor: pointer;
+
+  &--on { border-color: c(secondary); }
+
+  p { margin: 0; color: c(muted); font-size: 14px; }
+
+  small { color: c(secondary); font-size: 13px; }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 24px;
+
+  &__end { margin-left: auto; display: flex; flex-wrap: wrap; gap: 10px; }
+}
+
+.heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+.facts {
+  display: grid;
+  grid-template-columns: minmax(120px, 210px) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 12px 0 0;
+
+  dt { color: c(muted); }
+
+  dd { margin: 0; overflow-wrap: anywhere; }
+}
+
+.phases {
+  list-style: none;
+  margin: 18px 0 8px;
+  padding: 0;
+
+  li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+
+  .waiting { color: c(muted); }
+
+  .running { font-weight: 600; }
+
+  .text-error { white-space: nowrap; }
+}
+
+.log {
+  max-height: 340px;
+  margin: 12px 0 0;
+  padding: 14px;
+  overflow: auto;
+  border-radius: 8px;
+  background: #0d2230;
+  color: #cfe2ec;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  .error { color: #ffb4ab; }
+}
+
+@media (max-width: 760px) {
+  .layout { grid-template-columns: 1fr; align-content: start; }
+
+  .side {
+    flex-direction: row;
+    align-items: center;
+    padding: 12px 14px;
+
+    img { height: 22px; margin: 0 auto 0 0; }
+
+    > p,
+    > footer,
+    .step span { display: none; }
+
+    ol { display: flex; }
+  }
+
+  .step { padding: 3px; }
+
+  .content { padding-top: 22px; }
+
+  .facts { grid-template-columns: 1fr; gap: 2px; }
+
+  .facts dd { margin-bottom: 8px; }
+
+  .actions { position: sticky; bottom: 0; z-index: 1; padding: 10px 0; background: c(background); }
+}

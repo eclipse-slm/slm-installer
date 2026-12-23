@@ -1,12 +1,11 @@
 import { createApp } from 'vue';
 import App from './App.vue';
-import 'vuetify/styles';
+// Fonts and icons are part of the build: the installer runs without internet access to font servers
+import '@fontsource-variable/geist';
+import '@fontsource-variable/geist-mono';
 import '@mdi/font/css/materialdesignicons.css';
-import './design/overrides.sass';
-import './styles.css';
+import 'vuetify/styles';
+import './design/installer.scss';
 import vuetify from './plugins/vuetify';
-import { getApiBaseUrl } from './config/runtimeConfig';
 
-console.info('Installer UI API base URL:', getApiBaseUrl() || '/api (same-origin)');
 createApp(App).use(vuetify).mount('#app');
-

@@ -1,0 +1,59 @@
+# What the installer UI offers in its steps "Features" and "Settings". An image built on this one adds its own files in
+# INSTALLER_FEATURES_DIR (default /env/features.d); they are read in alphabetical order after this file and may add
+# features and blocks or replace those with the same id.
+#
+# feature:
+#   id, group, name, description
+#   default     selected when the UI opens (true/false)
+#   required    always installed, only its settings are shown
+#   requires    ids of features it needs, selecting it selects them too
+#   uses        ids of blocks whose settings it needs
+#   on / off    what the choice changes: env (environment of the playbook) and vars (merged into env.override.yml)
+#   settings    see below
+# block: settings that several features share (id, name, description, settings)
+# setting:
+#   id, label, hint, type (text, password, url, select, switch), default, required, options (value, label)
+#   env         names of the environment variables that get the value, or
+#   path        key in env.override.yml, levels separated by a dot
+variant: Open Source
+# Name of the last phase of an installation in the UI
+lastPhase: Finish
+
+features:
+  - id: docs
+    group: General
+    name: Documentation
+    description: The documentation of this version, available offline from the menu of SLM.
+    default: true
+    "on": { vars: { DOCS: { ENABLED: true } } }
+    "off": { vars: { DOCS: { ENABLED: false } } }
+
+  - id: grafana
+    group: General
+    name: Dashboards (Grafana)
+    description: Charts and logs of the installation and the devices.
+    default: true
+    "on": { vars: { GRAFANA: { ENABLED: true } } }
+    "off": { vars: { GRAFANA: { ENABLED: false } } }
+
+  - id: irs
+    group: General
+    name: Information receiving service
+    description: Fetches nameplates and documents of devices from AAS servers of the manufacturers.
+    default: true
+    "on": { vars: { IRS: { ENABLED: true } } }
+    "off": { vars: { IRS: { ENABLED: false } } }
+
+  - id: catalog
+    group: General
+    name: Example service catalog
+    description: Fills the catalog with ready-made services. Needs access to GitHub.
+    default: true
+    "off": { vars: { SERVICE_MANAGEMENT: { INITIALIZATION_GIT_REPOS: "" } } }
+    settings:
+      - id: catalogRepository
+        label: Git repository of the catalog
+        type: url
+        default: https://github.com/eclipse-slm/slm-service-catalog-content.git
+        required: true
+        path: SERVICE_MANAGEMENT.INITIALIZATION_GIT_REPOS

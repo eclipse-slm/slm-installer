@@ -3,17 +3,31 @@ from __future__ import annotations
 import asyncio
 import ipaddress
 import os
+import re
+import shutil
 import subprocess
 import threading
 from contextlib import suppress
 from datetime import datetime, timezone
 from enum import StrEnum
-from typing import Any, Dict, Optional
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional
 
+import yaml
 from fastapi import APIRouter, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.websockets import WebSocketState
 
+from backend.features import (
+    LOOPBACK_PATTERN,
+    InvalidSelection,
+    Resolved,
+    Selection,
+    describe_catalog,
+    load_catalog,
+    resolve,
+    write_env_directory,
+)
 from backend.job_manager import TERMINAL_STATUSES, JobManager
 from backend.local_ui import LocalUiMiddleware
 from backend.runner import PlaybookRunOptions, create_runner
@@ -53,6 +67,9 @@ LOG_LEVEL_TO_VERBOSITY = {
 }
 STREAM_POLL_INTERVAL_SECONDS = 1.0
 app.state.shutdown_requested = False
+# Keycloak password the installer generated: handed out once after the installation, never stored in the job
+app.state.generated_keycloak_password = ""
+FEATURES = load_catalog()
 
 
 class JobOptionsRequest(BaseModel):
@@ -64,6 +81,8 @@ class JobOptionsRequest(BaseModel):
 class JobCreateRequest(JobOptionsRequest):
     slmHostname: str = Field(min_length=1)
     slmIp: str = Field(min_length=1)
+    # What the UI lets a person choose; without it the defaults of the playbooks apply
+    selection: Optional[Selection] = None
 
 
 class UninstallRequest(JobOptionsRequest):
@@ -87,12 +106,22 @@ class JobLogsResponse(BaseModel):
 class InstallDefaultsResponse(BaseModel):
     slmHostname: str
     slmIp: str
+    version: str
+    installDirectory: str
+
+
+class GeneratedPasswordResponse(BaseModel):
+    keycloakPassword: str
 
 
 class InstallationResponse(BaseModel):
     installed: bool
     containers: int
     volumes: int
+    slmHostname: str = ""
+    slmVersion: str = ""
+    # The generated password of the Keycloak administration was not fetched yet
+    generatedPasswordAvailable: bool = False
 
 
 class InstallerStopResponse(BaseModel):
@@ -144,6 +173,29 @@ def _count_docker_objects(kind: str, project_name: str) -> int:
     return len([line for line in result.stdout.splitlines() if line.strip()])
 
 
+def _install_directory() -> str:
+    return os.getenv("INSTALL_DIRECTORY", "/opt/eclipse-slm")
+
+
+def _installed_address() -> Dict[str, str]:
+    """Host name and version the installation recorded in env.yml; the rest of the file is secret and stays here."""
+    try:
+        recorded = yaml.safe_load((Path(_install_directory()) / "env.yml").read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return {}
+    if not isinstance(recorded, dict):
+        return {}
+    return {
+        "slmHostname": str(recorded.get("SLM_HOSTNAME") or ""),
+        "slmVersion": str(recorded.get("SLM_VERSION") or ""),
+    }
+
+
+def _last_install_succeeded() -> bool:
+    record = job_manager.get_latest_job()
+    return bool(record and record.operation == "install" and record.status == "successful")
+
+
 def _existing_installation() -> InstallationResponse:
     """An SLM installation exists as long as containers or volumes of its compose project are left.
 
@@ -154,7 +206,13 @@ def _existing_installation() -> InstallationResponse:
     project_name = _slm_compose_project_name()
     containers = _count_docker_objects("container", project_name)
     volumes = _count_docker_objects("volume", project_name)
-    return InstallationResponse(installed=containers > 0 or volumes > 0, containers=containers, volumes=volumes)
+    return InstallationResponse(
+        installed=containers > 0 or volumes > 0,
+        containers=containers,
+        volumes=volumes,
+        generatedPasswordAvailable=_last_install_succeeded() and bool(app.state.generated_keycloak_password),
+        **_installed_address(),
+    )
 
 
 def _raise_if_installation_exists() -> None:
@@ -203,7 +261,13 @@ async def _append_queued_event(job_id: str, operation: str) -> None:
     )
 
 
-def _start_background_job(record: Any, runner: Any, options: Any, failure_message: str) -> None:
+def _start_background_job(
+    record: Any,
+    runner: Any,
+    options: Any,
+    failure_message: str,
+    on_finished: Optional[Callable[[], None]] = None,
+) -> None:
     event_loop = asyncio.get_running_loop()
 
     def log_event_to_container(event: Dict[str, Any]) -> None:
@@ -267,6 +331,8 @@ def _start_background_job(record: Any, runner: Any, options: Any, failure_messag
                 submit(job_manager.mark_failed_to_start(record.job_id))
         finally:
             job_manager.clear_execution_handle(record.job_id)
+            if on_finished is not None:
+                on_finished()
 
     threading.Thread(target=run_job, daemon=True).start()
 
@@ -356,13 +422,31 @@ def _ensure_container_hostname_mapping(hostname: str) -> None:
 async def start_install(request: JobCreateRequest) -> JobResponse:
     _raise_if_active_job_exists()
     _raise_if_installation_exists()
+    if re.match(LOOPBACK_PATTERN, request.slmHostname.strip().lower()):
+        raise HTTPException(
+            status_code=422,
+            detail={"slmHostname": "Enter a name or address that other computers can reach, not localhost."},
+        )
+    try:
+        resolved = resolve(FEATURES, request.selection) if request.selection else Resolved()
+    except InvalidSelection as exc:
+        raise HTTPException(status_code=422, detail=exc.errors) from exc
 
     try:
         _ensure_container_hostname_mapping(request.slmHostname)
     except RuntimeError as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
-    request_data = request.model_dump()
+    env_directory = ""
+    if request.selection:
+        try:
+            env_directory = write_env_directory(resolved.vars)
+        except (OSError, yaml.YAMLError) as exc:
+            raise HTTPException(status_code=500, detail=f"Could not write the settings: {exc}") from exc
+    app.state.generated_keycloak_password = resolved.generatedKeycloakPassword
+
+    # Without the settings: they contain passwords
+    request_data = request.model_dump(exclude={"selection"})
     record = job_manager.create_job(request_data, operation="install")
     await _append_queued_event(record.job_id, operation="install")
 
@@ -377,9 +461,17 @@ async def start_install(request: JobCreateRequest) -> JobResponse:
             "SLM_HOSTNAME": request.slmHostname,
             "SLM_IP": request.slmIp,
             "SLM_VERSION": FIXED_SLM_VERSION,
+            **resolved.env,
+            **({"ENV_DIRECTORY": env_directory} if env_directory else {}),
         },
     )
-    _start_background_job(record, runner, options, failure_message="Installer execution failed")
+    _start_background_job(
+        record,
+        runner,
+        options,
+        failure_message="Installer execution failed",
+        on_finished=(lambda: shutil.rmtree(env_directory, ignore_errors=True)) if env_directory else None,
+    )
 
     latest = job_manager.get_job(record.job_id)
     return _record_to_response(latest.to_dict())
@@ -416,7 +508,24 @@ async def get_defaults() -> InstallDefaultsResponse:
     return InstallDefaultsResponse(
         slmHostname=os.getenv("SLM_HOSTNAME", "").strip(),
         slmIp=os.getenv("SLM_IP", "").strip(),
+        version=os.getenv("INSTALLER_DISPLAY_VERSION", "").strip() or FIXED_SLM_VERSION,
+        installDirectory=_install_directory(),
     )
+
+
+@api_router.get("/features")
+async def get_features() -> Dict[str, Any]:
+    """Features and settings to choose from; secrets the installer was started with are only marked as provided."""
+    return describe_catalog(FEATURES)
+
+
+@api_router.post("/generated-password", response_model=GeneratedPasswordResponse)
+async def take_generated_password() -> GeneratedPasswordResponse:
+    """The generated password of the Keycloak administration, once, after a successful installation."""
+    if not _last_install_succeeded():
+        raise HTTPException(status_code=409, detail="No finished installation")
+    password, app.state.generated_keycloak_password = app.state.generated_keycloak_password, ""
+    return GeneratedPasswordResponse(keycloakPassword=password)
 
 
 @api_router.get("/installation", response_model=InstallationResponse)
