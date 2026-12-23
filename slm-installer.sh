@@ -125,6 +125,16 @@ if [[ "${INSTALLER_MODE}" == "ui" ]]; then
     exit 1
   fi
 
+  # Prefill the form with the address of this host
+  if [[ -z "${SLM_IP}" ]]; then
+    SLM_IP="$(hostname -I 2>/dev/null | awk '{print $1}')" || SLM_IP=""
+  fi
+  if [[ -z "${SLM_HOSTNAME}" ]]; then
+    SLM_HOSTNAME="$(hostname -f 2>/dev/null || true)"
+    # Without a domain other computers can usually not resolve the name
+    [[ "${SLM_HOSTNAME}" == *.* && "${SLM_HOSTNAME}" != localhost* ]] || SLM_HOSTNAME=""
+  fi
+
   TMP_DIR="$(mktemp -d)"
   COMPOSE_FILE="${TMP_DIR}/docker-compose.yml"
   ENV_FILE="${TMP_DIR}/.env"

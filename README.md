@@ -26,16 +26,19 @@ chmod +x slm-installer.sh
 
 ## Modes
 
-- `ui`: starts frontend + backend with Docker Compose
+- `ui`: starts frontend + backend with Docker Compose. The UI leads through the installation: address of the host,
+  features (for example without Grafana), their settings, accounts. It then shows the progress and the log
 - `install`: runs non-interactive installer and exits
 - `uninstall`: runs non-interactive uninstaller and exits
 
-The UI stack is started with Docker Compose project name `eclipse-slm-installer`.
+The UI stack is started with Docker Compose project name `eclipse-slm-installer`. Host name and IP address are prefilled
+from the host, or from `SLM_HOSTNAME` and `SLM_IP` if they are set.
 
 ## Access to the UI
 
 The installer UI and its API have no authentication, and whoever reaches them can install and uninstall SLM and read
-the log of the last job. They therefore listen only on `127.0.0.1:6060` of the installer host. From another machine,
+the log of the last job. Secrets that are preset in the environment of the installer are only marked as set and not sent
+to the browser. The UI and its API therefore listen only on `127.0.0.1:6060` of the installer host. From another machine,
 open an SSH tunnel and use `http://localhost:6060` there:
 
 ```bash
@@ -52,8 +55,8 @@ INSTALLER_UI_BIND_ADDRESS=0.0.0.0 INSTALLER_UI_PORT=6060 ./slm-installer.sh --mo
 The UI answers when it is opened via `localhost`, an IP address or the SLM hostname (`SLM_HOSTNAME`). For any other host
 name start it with `INSTALLER_UI_ALLOWED_HOSTS=<name>[,<name>]`.
 
-The installer is not needed once SLM is installed. After a successful installation the UI offers to stop it; the
-`Stop Installer` action in the top-right app bar does the same at any time. Stopping removes the installer containers,
+The installer is not needed once SLM is installed. `Stop installer`, on the first page and after each job, stops it.
+Stopping removes the installer containers,
 and with them the log of the installation. Start the UI again (`--mode ui`) to uninstall SLM.
 
 ## Files with secrets
@@ -92,7 +95,7 @@ installer container:
 
 If you installed with such an image:
 
-1. Remove the installer container; this deletes all three. In UI mode use `Stop Installer` or
+1. Remove the installer container; this deletes all three. In UI mode use `Stop installer` or
    `docker compose -p eclipse-slm-installer down` (this stops only the installer, not SLM). A container started with
    `docker run --rm` is already gone; check that no installer container is left with `docker ps -a`.
 2. Delete copies of the log you saved, e.g. output of the terminal, CI job logs or files attached to issues.

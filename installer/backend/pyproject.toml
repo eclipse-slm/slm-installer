@@ -12,10 +12,12 @@ dependencies = [
     "uvicorn[standard]==0.57.0",
     "pydantic==2.14.4",
     "ansible-runner==2.4.3",
+    "PyYAML>=6.0",
 ]
 
 [tool.setuptools]
 packages = ["backend"]
+package-data = { backend = ["features.yml"] }
 
 [tool.setuptools.package-dir]
 backend = "."

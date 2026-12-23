@@ -57,6 +57,30 @@ jobs:
           done
           exit 1
 
+  installer-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: installer/frontend/package-lock.json
+      - name: Tests of the backend
+        working-directory: installer
+        run: |
+          pip install -e backend pytest httpx
+          python -m pytest backend/tests
+      - name: Type check and tests of the UI
+        working-directory: installer/frontend
+        run: |
+          npm ci
+          npm run type-check
+          npm test
+
   system-tests-compile:
     runs-on: ubuntu-24.04
     steps:
