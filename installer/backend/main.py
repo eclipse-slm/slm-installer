@@ -11,11 +11,11 @@ from enum import StrEnum
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.websockets import WebSocketState
 
 from backend.job_manager import TERMINAL_STATUSES, JobManager
+from backend.local_ui import LocalUiMiddleware
 from backend.runner import PlaybookRunOptions, create_runner
 from backend.version import slm_version
 
@@ -28,13 +28,7 @@ app = FastAPI(
     redoc_url=f"{API_PREFIX}/redoc",
     openapi_url=f"{API_PREFIX}/openapi.json",
 )
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(LocalUiMiddleware)
 
 job_manager = JobManager()
 FIXED_SLM_VERSION = slm_version()
