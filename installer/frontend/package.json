@@ -14,14 +14,14 @@
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@mdi/font": "^7.4.47",
-    "vue": "^3.5.47",
-    "vuetify": "^4.4.0"
+    "vue": "^3.5.48",
+    "vuetify": "^4.4.1"
   },
   "devDependencies": {
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "sass": "^1.109.0",
     "typescript": "^5.9.3",
-    "vite": "^8.4.2",
+    "vite": "^8.4.4",
     "vite-plugin-vuetify": "^2.1.0",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.4"
