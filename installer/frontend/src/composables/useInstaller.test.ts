@@ -32,7 +32,7 @@ describe('opening the page again', () => {
     expect(busy.value).toBe(false);
     status('successful');
     expect(job.status).toBe('successful');
-    expect(events.value).toHaveLength(2);
+    await vi.waitFor(() => expect(events.value).toHaveLength(2));
     expect(installation.generatedPasswordAvailable).toBe(true);
   });
 

@@ -25,13 +25,17 @@ async function request<T>(path: string, body?: unknown, method = body === undefi
   throw new ApiError(message || `The installer answered with HTTP ${response.status}.`, response.status, fields);
 }
 
+const FLUSH_AFTER_MS = 150;
+
 /** State of the installer API: what can be chosen, what is installed, and the running or last job with its log. */
 export function useInstaller() {
   const catalog = shallowRef<Catalog>();
   const defaults = reactive({ slmHostname: '', slmIp: '', version: '', installDirectory: '' });
   const installation = reactive({ installed: false, slmHostname: '', slmVersion: '', generatedPasswordAvailable: false });
   const job = reactive<Job>({ operation: 'none', status: 'idle', cancelRequested: false });
-  const events = ref<JobEvent[]>([]);
+  const events = shallowRef<JobEvent[]>([]);
+  let received: JobEvent[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const connectionLost = ref(false);
   const { connect, disconnect } = useJobStream(getApiBaseUrl);
 
@@ -41,14 +45,26 @@ export function useInstaller() {
     Object.assign(installation, await request<typeof installation>('installation'));
   }
 
+  // The log of an installation has more than 10,000 lines and arrives at once when the page is opened again
+  function flush() {
+    clearTimeout(timer);
+    timer = undefined;
+    events.value = [...events.value, ...received];
+    received = [];
+  }
+
   function follow() {
+    clearTimeout(timer);
+    timer = undefined;
+    received = [];
     events.value = [];
     connectionLost.value = false;
     // The stream starts with the whole log. The status of a job that has ended is known, its old changes do not count
     const ended = !busy.value;
     connect(
       (event) => {
-        events.value.push(event);
+        received.push(event);
+        timer ??= setTimeout(flush, FLUSH_AFTER_MS);
         const { newStatus, cancelRequested } = event.raw ?? {};
         if (event.type !== 'status' || ended) return;
         if (typeof cancelRequested === 'boolean') job.cancelRequested = cancelRequested;
