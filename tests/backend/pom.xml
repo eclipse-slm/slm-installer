@@ -16,7 +16,7 @@
 
     <properties>
         <slf4j.version>2.0.20</slf4j.version>
-        <logback.version>1.6.8</logback.version>
+        <logback.version>1.6.10</logback.version>
         <docker.java.version>3.7.1</docker.java.version>
         <apache.httpcomponents.client5.version>5.5.1</apache.httpcomponents.client5.version>
     </properties>
